@@ -1,7 +1,8 @@
 /* ─── LOCAL REPOSITORY ─────────────────────────────────────────────────────
    Two implementations share one public API (createLocalNote, createLocalFolder,
    deleteLocalNote, renameLocalNote, openLocalNote, scheduleLocalSave,
-   flushLocalSave, saveLocalNow, exportLocalNote, onImportInputChange,
+   flushLocalSave, saveLocalNow, exportLocalNote, importLocalNote,
+   onImportInputChange,
    renderLocalNotes, toggleLocalFolder, getLocalRootNodes, getLocalChildren,
    countLocalDocs) so no other file needs to know or care which one is active:
 
@@ -127,7 +128,12 @@ async function initLocalNotes() {
       localRootHandle = saved.handle;
       const perm = await localRootHandle.queryPermission({ mode: "readwrite" }).catch(() => "denied");
       if (perm === "granted") {
-        await connectToRootHandle(localRootHandle, /*isNewConnection*/ false);
+        try {
+          await connectToRootHandle(localRootHandle, /*isNewConnection*/ false);
+        } catch (e) {
+          console.error("initLocalNotes: saved folder unreadable", e);
+          forgetLocalRootHandle("local.folderMissing");
+        }
         return;
       }
       // Permission needs a user gesture to re-grant — show a reconnect prompt.
@@ -350,14 +356,19 @@ async function exportLocalNote() {
   const note = localNotes.find((n) => n.id === currentFileId);
   if (!note) return;
 
-  const blob = new Blob([note.body || ""], { type: "text/plain" });
-  const filename = (note.title || t("editor.titlePlaceholder")) + ".txt";
+  // Export what's in the editor right now, not the last autosaved body, and
+  // keep the note's own extension so .md notes stay Markdown files.
+  const ext = note.ext === ".md" ? ".md" : ".txt";
+  const mime = ext === ".md" ? "text/markdown" : "text/plain";
+  const title = document.getElementById("doc-title").value.trim() || note.title || t("editor.titlePlaceholder");
+  const blob = new Blob([editorGetText()], { type: mime });
+  const filename = title + ext;
 
   if (window.showSaveFilePicker) {
     try {
       const handle = await window.showSaveFilePicker({
         suggestedName: filename,
-        types: [{ description: t("local.textFileDescription"), accept: { "text/plain": [".txt"] } }],
+        types: [{ description: t("local.textFileDescription"), accept: { [mime]: [ext] } }],
       });
       const writable = await handle.createWritable();
       await writable.write(blob);
@@ -376,15 +387,21 @@ async function exportLocalNote() {
   URL.revokeObjectURL(a.href);
 }
 
+function importLocalNote() {
+  document.getElementById("local-import-input").click();
+}
+
 async function onImportInputChange(input) {
   const file = input.files[0];
   if (!file) return;
   const text = await file.text();
-  const title = file.name.replace(/\.txt$/, "") || t("local.importedTitle");
+  const extMatch = file.name.match(DOC_EXT_REGEX);
+  const ext = extMatch ? extMatch[0].toLowerCase() : ".txt";
+  const title = file.name.replace(DOC_EXT_REGEX, "") || t("local.importedTitle");
   const now = new Date().toISOString();
 
   if (localFsSupported && localFsConnected) {
-    await createLocalNoteFs(null, ".txt", title, text);
+    await createLocalNoteFs(null, ext, title, text);
     input.value = "";
     return;
   }
@@ -629,7 +646,25 @@ function renderLocalConnectPrompt(list) {
   btn.onclick = () => (localRootHandle ? reconnectLocalFolder() : connectLocalFolder());
   wrap.appendChild(msg);
   wrap.appendChild(btn);
+  if (localRootHandle) {
+    // Chrome 122+ offers "Allow on every visit" in this re-grant prompt —
+    // choosing it is the only way a web app can stay connected across visits.
+    const hint = document.createElement("div");
+    hint.style.cssText = "color:var(--text-muted);font-size:11px;line-height:1.5;margin-top:8px;";
+    hint.textContent = t("local.reconnectHint");
+    wrap.appendChild(hint);
+  }
   list.appendChild(wrap);
+}
+
+/* Drops the in-memory handle (the stored one is replaced on the next
+   successful connect) so the prompt switches to "Connect folder" — used when
+   the saved handle can't be re-granted or its folder no longer exists. */
+function forgetLocalRootHandle(messageKey) {
+  localRootHandle = null;
+  localFsConnected = false;
+  renderLocalNotes(currentSearchValue());
+  setSyncStatus("error", t(messageKey));
 }
 
 async function connectLocalFolder() {
@@ -653,12 +688,16 @@ async function connectLocalFolder() {
 
 async function reconnectLocalFolder() {
   if (!localRootHandle) return connectLocalFolder();
+  const perm = await localRootHandle.requestPermission({ mode: "readwrite" }).catch(() => "denied");
+  if (perm !== "granted") {
+    forgetLocalRootHandle("local.reconnectDenied");
+    return;
+  }
   try {
-    const perm = await localRootHandle.requestPermission({ mode: "readwrite" });
-    if (perm !== "granted") return;
     await connectToRootHandle(localRootHandle, /*isNewConnection*/ false);
   } catch (e) {
     console.error("reconnectLocalFolder failed", e);
+    forgetLocalRootHandle("local.folderMissing");
   }
 }
 

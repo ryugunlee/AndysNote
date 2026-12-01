@@ -2891,7 +2891,7 @@
             <div class="local-header-actions">
               <button
                 class="sidebar-add"
-                title="Import a .txt file"
+                title="Import a .txt or .md file"
                 data-i18n-title="sidebar.importTxt"
                 onclick="importLocalNote()"
               >
@@ -2962,7 +2962,7 @@
           <input
             type="file"
             id="local-import-input"
-            accept=".txt,text/plain"
+            accept=".txt,.md,text/plain,text/markdown"
             style="display: none"
             onchange="onImportInputChange(this)"
           />
