@@ -728,6 +728,17 @@
         background: var(--border2);
         border-radius: 2px;
       }
+
+      /* Default storage = local (body.local-first, set by applySettings in
+         js/settings.js): the shared search box stays on top, then the local
+         tree takes the flexible main slot and Drive drops below the divider. */
+      body.local-first .sidebar-search { order: 1; }
+      body.local-first #sidebar-local-header { order: 2; }
+      body.local-first #local-list { order: 3; flex: 1; max-height: none; }
+      body.local-first .local-divider { order: 4; }
+      body.local-first #sidebar-folders-header,
+      body.local-first #btn-google-login { order: 5; }
+      body.local-first #folder-list { order: 6; flex: 0 0 auto; max-height: 40vh; }
       .local-actions {
         display: none;
         align-items: center;
@@ -2886,7 +2897,7 @@
           <div class="sidebar-list" id="folder-list"></div>
 
           <div class="local-divider"></div>
-          <div class="sidebar-header">
+          <div class="sidebar-header" id="sidebar-local-header">
             <span class="sidebar-title">notes_local</span>
             <div class="local-header-actions">
               <button

@@ -136,6 +136,7 @@ function defaultSettings() {
     behavior: {
       autoSave: true, // debounced autosave on edits
       driveSync: true, // push Drive docs to Google Drive automatically
+      defaultStorage: "drive", // "drive" | "local" — which storage the app centers on (sidebar order, sign-in behavior, planner)
     },
     security: {
       pinEnabled: false, // require a 4-digit PIN to enter a Google-signed-in session — see js/lock.js
@@ -187,6 +188,10 @@ function getSetting(path) {
     cur = cur[p];
   }
   return cur;
+}
+
+function isLocalFirst() {
+  return getSetting("behavior.defaultStorage") === "local";
 }
 
 /* The ONLY way the UI changes settings. e.g. setSetting("ui.compactMode", true). */
@@ -266,6 +271,7 @@ function applySettings() {
   document.documentElement.style.setProperty("--editor-font-size", (appSettings.font.size || 17) + "px");
 
   document.body.classList.toggle("compact", !!appSettings.ui.compactMode);
+  document.body.classList.toggle("local-first", isLocalFirst());
 
   applyTranslations();
 }
@@ -309,6 +315,15 @@ function settingsTabs() {
           fields: [
             { path: "behavior.autoSave", label: t("settings.autoSave"), type: "bool" },
             { path: "behavior.driveSync", label: t("settings.driveSync"), type: "bool" },
+            {
+              path: "behavior.defaultStorage",
+              label: t("settings.defaultStorage"),
+              type: "select",
+              options: [
+                { value: "drive", label: t("settings.defaultStorageDrive") },
+                { value: "local", label: t("settings.defaultStorageLocal") },
+              ],
+            },
           ],
         },
         {

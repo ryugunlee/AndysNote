@@ -272,8 +272,12 @@ async function onSignedIn() {
     console.error("Profile fetch failed", e);
   }
   updateDriveUI(true, user);
-  storageMode = "drive";
-  currentFileId = null;
+  // With local as the default storage, signing in only adds the Drive tree —
+  // it must not pull the editor off the local note the user is writing in.
+  if (!isLocalFirst()) {
+    storageMode = "drive";
+    currentFileId = null;
+  }
   expandedFolders = new Set();
   plannerResetCaches(); // switch the planner from the IndexedDB backend to Drive
   await initDriveFilesystem();
