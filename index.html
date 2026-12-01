@@ -739,39 +739,6 @@
       body.local-first #sidebar-folders-header,
       body.local-first #btn-google-login { order: 5; }
       body.local-first #folder-list { order: 6; flex: 0 0 auto; max-height: 40vh; }
-      .local-actions {
-        display: none;
-        align-items: center;
-        gap: 2px;
-        margin-left: auto;
-      }
-      .doc-item:hover .local-actions {
-        display: flex;
-      }
-      .folder-header:hover .local-actions {
-        display: flex;
-      }
-      .local-act {
-        width: 22px;
-        height: 22px;
-        border: none;
-        background: transparent;
-        color: var(--text-muted);
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 4px;
-        flex-shrink: 0;
-      }
-      .local-act:hover {
-        background: var(--surface3);
-        color: var(--text);
-      }
-      .local-act svg {
-        width: 12px;
-        height: 12px;
-      }
 
       /* ─── FOLDER ─── */
       .folder {
@@ -2959,30 +2926,9 @@
               </button>
               <button
                 class="sidebar-add"
-                title="New folder"
-                data-i18n-title="sidebar.newFolder"
-                onclick="createLocalFolder()"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path
-                    d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"
-                  />
-                  <line x1="12" y1="11" x2="12" y2="17" />
-                  <line x1="9" y1="14" x2="15" y2="14" />
-                </svg>
-              </button>
-              <button
-                class="sidebar-add"
-                title="New local note"
-                data-i18n-title="sidebar.newLocalNote"
-                onclick="createLocalNote()"
+                title="Choose folder / new item"
+                data-i18n-title="sidebar.chooseFolder"
+                onclick="openLocalModal()"
               >
                 <svg
                   viewBox="0 0 24 24"
@@ -2995,15 +2941,6 @@
                   <line x1="12" y1="5" x2="12" y2="19" />
                   <line x1="5" y1="12" x2="19" y2="12" />
                 </svg>
-              </button>
-              <button
-                class="sidebar-add"
-                title="New local Markdown note"
-                data-i18n-title="sidebar.newLocalMdNote"
-                onclick="createLocalNote(null, '.md')"
-                style="font-size: 10px; font-weight: 700"
-              >
-                MD
               </button>
             </div>
           </div>
@@ -3139,9 +3076,9 @@
                 </button>
                 <button
                   class="tool-btn"
-                  title="Export as .txt"
+                  title="Export to a file"
                   data-i18n-title="editor.export"
-                  onclick="exportLocalNote()"
+                  onclick="exportCurrentDoc()"
                 >
                   <svg
                     viewBox="0 0 24 24"

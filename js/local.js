@@ -1,7 +1,7 @@
 /* ─── LOCAL REPOSITORY ─────────────────────────────────────────────────────
    Two implementations share one public API (createLocalNote, createLocalFolder,
    deleteLocalNote, renameLocalNote, openLocalNote, scheduleLocalSave,
-   flushLocalSave, saveLocalNow, exportLocalNote, importLocalNote,
+   flushLocalSave, saveLocalNow, importLocalNote,
    onImportInputChange,
    renderLocalNotes, toggleLocalFolder, getLocalRootNodes, getLocalChildren,
    countLocalDocs) so no other file needs to know or care which one is active:
@@ -154,21 +154,25 @@ async function initLocalNotesIdb() {
   renderLocalNotes(currentSearchValue());
 }
 
-async function createLocalNote(parentId = null, ext = ".txt") {
-  if (localFsSupported && localFsConnected) return createLocalNoteFs(parentId, ext);
-  return createLocalNoteIdb(parentId);
+/* Created from the shared create modal (js/modal.js: createItem), like Drive
+   docs — the parent folder is opened so the new item is visible. */
+async function createLocalNote(parentId = null, ext = ".txt", title) {
+  if (parentId) localExpandedFolders.add(parentId);
+  if (localFsSupported && localFsConnected) return createLocalNoteFs(parentId, ext, title);
+  return createLocalNoteIdb(parentId, ext, title);
 }
 
-async function createLocalNoteIdb(parentId = null) {
+async function createLocalNoteIdb(parentId, ext, title) {
   const now = new Date().toISOString();
   const note = {
     id: genLocalId(),
     type: "note",
     parentId: parentId,
-    title: t("editor.titlePlaceholder"),
+    title: title || t("editor.titlePlaceholder"),
     body: "",
     createdTime: now,
     modifiedTime: now,
+    ext,
   };
   await localDbPut(note);
   localNotes.push(note);
@@ -176,18 +180,19 @@ async function createLocalNoteIdb(parentId = null) {
   openLocalNote(note.id);
 }
 
-async function createLocalFolder(parentId = null) {
-  if (localFsSupported && localFsConnected) return createLocalFolderFs(parentId);
-  return createLocalFolderIdb(parentId);
+async function createLocalFolder(parentId = null, title) {
+  if (parentId) localExpandedFolders.add(parentId);
+  if (localFsSupported && localFsConnected) return createLocalFolderFs(parentId, title);
+  return createLocalFolderIdb(parentId, title);
 }
 
-async function createLocalFolderIdb(parentId = null) {
+async function createLocalFolderIdb(parentId, title) {
   const now = new Date().toISOString();
   const folder = {
     id: genLocalId(),
     type: "folder",
     parentId: parentId,
-    title: t("local.newFolderDefaultName"),
+    title: title || t("local.newFolderDefaultName"),
     createdTime: now,
     modifiedTime: now,
   };
@@ -217,15 +222,17 @@ async function deleteLocalNoteIdb(id) {
 
 async function renameLocalNote(id, newTitle, newCreatedDate) {
   if (localFsSupported && localFsConnected) return renameLocalNoteFs(id, newTitle, newCreatedDate);
-  return renameLocalNoteIdb(id, newTitle);
+  return renameLocalNoteIdb(id, newTitle, newCreatedDate);
 }
 
-async function renameLocalNoteIdb(id, newTitle) {
+async function renameLocalNoteIdb(id, newTitle, newCreatedDate) {
   const note = localNotes.find((n) => n.id === id);
   if (!note) return;
-  note.title = newTitle;
+  if (newTitle) note.title = newTitle;
+  if (newCreatedDate) note.createdTime = newCreatedDate.toISOString();
   note.modifiedTime = new Date().toISOString();
   await localDbPut(note);
+  if (id === currentFileId && storageMode === "local") document.getElementById("doc-title").value = note.title;
   renderLocalNotes(currentSearchValue());
 }
 
@@ -286,8 +293,8 @@ async function openLocalNote(id) {
 
   // .md local notes now get the same live Markdown editor as Drive .md docs
   // (file-extension based, matching js/editor.js's openDoc) — only .txt
-  // stays plain. IndexedDB-fallback notes have no `ext` field, so this is
-  // always false for them (they predate .md support and stay plain-text).
+  // stays plain. Older IndexedDB-fallback notes have no `ext` field and
+  // stay plain-text.
   const richMarkdown = note.ext === ".md";
   let body = note.body;
   if (body === undefined && note.handle) {
@@ -309,6 +316,7 @@ function scheduleLocalSave() {
   if (!getSetting("behavior.autoSave")) return;
   localDirty = true;
   if (localSaveTimer) clearTimeout(localSaveTimer);
+  setSyncStatus("saving", t("sync.saving"));
   localSaveTimer = setTimeout(() => {
     saveLocalNow();
   }, 1200);
@@ -324,8 +332,13 @@ async function flushLocalSave() {
 
 async function saveLocalNow() {
   if (storageMode !== "local" || !currentFileId) return;
-  if (localFsSupported && localFsConnected) return saveLocalNowFs();
-  return saveLocalNowIdb();
+  try {
+    if (localFsSupported && localFsConnected) await saveLocalNowFs();
+    else await saveLocalNowIdb();
+  } catch (e) {
+    console.error("saveLocalNow error", e);
+    setSyncStatus("error", t("sync.saveFailed") + " · " + formatTime(new Date()), true);
+  }
 }
 
 async function saveLocalNowIdb() {
@@ -337,6 +350,7 @@ async function saveLocalNowIdb() {
 
   if (note.title === newTitle && note.body === newBody) {
     localDirty = false;
+    setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
     return;
   }
 
@@ -350,43 +364,8 @@ async function saveLocalNowIdb() {
   setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
 }
 
-/* ─── IMPORT / EXPORT ─── */
-async function exportLocalNote() {
-  if (storageMode !== "local" || !currentFileId) return;
-  const note = localNotes.find((n) => n.id === currentFileId);
-  if (!note) return;
-
-  // Export what's in the editor right now, not the last autosaved body, and
-  // keep the note's own extension so .md notes stay Markdown files.
-  const ext = note.ext === ".md" ? ".md" : ".txt";
-  const mime = ext === ".md" ? "text/markdown" : "text/plain";
-  const title = document.getElementById("doc-title").value.trim() || note.title || t("editor.titlePlaceholder");
-  const blob = new Blob([editorGetText()], { type: mime });
-  const filename = title + ext;
-
-  if (window.showSaveFilePicker) {
-    try {
-      const handle = await window.showSaveFilePicker({
-        suggestedName: filename,
-        types: [{ description: t("local.textFileDescription"), accept: { [mime]: [ext] } }],
-      });
-      const writable = await handle.createWritable();
-      await writable.write(blob);
-      await writable.close();
-      return;
-    } catch (e) {
-      if (e.name !== "AbortError") console.error("showSaveFilePicker failed", e);
-    }
-  }
-
-  // Fallback: download
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
+/* ─── IMPORT ─── (export lives in js/editor.js: exportCurrentDoc — it works
+   for Drive docs too) */
 function importLocalNote() {
   document.getElementById("local-import-input").click();
 }
@@ -414,6 +393,7 @@ async function onImportInputChange(input) {
     body: text,
     createdTime: now,
     modifiedTime: now,
+    ext,
   };
   await localDbPut(note);
   localNotes.push(note);
@@ -423,11 +403,11 @@ async function onImportInputChange(input) {
 }
 
 /* ─── LOCAL SIDEBAR RENDERING ─── */
+/* Same rule as the Drive tree (js/sidebar.js: renderFolderNode): only
+   document titles match — a folder shows when something inside it does. */
 function localSubtreeMatches(node, q) {
   if (!q) return true;
-  const title = (node.title || "").toLowerCase();
-  if (title.includes(q)) return true;
-  if (node.type !== "folder") return false;
+  if (node.type !== "folder") return (node.title || "").toLowerCase().includes(q);
   return getLocalChildren(node.id).some((child) => localSubtreeMatches(child, q));
 }
 
@@ -465,8 +445,11 @@ function renderLocalNotes(filter = "") {
   renderLocalNodes(roots, list, q);
 }
 
+/* Sorted by stored name like the Drive tree (Drive lists with orderBy:"name"
+   — folders and files mixed). Fallback notes have no `name`, so their title. */
 function renderLocalNodes(nodes, container, q) {
-  for (const node of nodes) {
+  const sorted = nodes.slice().sort((a, b) => (a.name || a.title || "").localeCompare(b.name || b.title || ""));
+  for (const node of sorted) {
     if (node.type === "folder") renderLocalFolderNode(node, container, q);
     else if (node.type === "note") renderLocalNoteRow(node, container, q);
   }
@@ -485,9 +468,7 @@ function renderLocalFolderNode(node, container, q) {
       <svg class="folder-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <polyline points="9 18 15 12 9 6"></polyline>
       </svg>
-      <svg class="folder-icon closed" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-      </svg>
+      ${folderIcon(isOpen)}
       <span class="folder-name">${escHtml(node.title || t("local.newFolderDefaultName"))}</span>
       <span class="folder-count">${countLocalDocs(node.id)}</span>
     </div>
@@ -502,7 +483,10 @@ function renderLocalFolderNode(node, container, q) {
   );
 
   const items = folderEl.querySelector(".folder-items");
-  if (isOpen) renderLocalNodes(getLocalChildren(node.id), items, q);
+  if (isOpen) {
+    renderLocalNodes(getLocalChildren(node.id), items, q);
+    items.appendChild(newDocButton(() => openLocalModal(node.id, "doc")));
+  }
   container.appendChild(folderEl);
 }
 
@@ -572,6 +556,31 @@ function isLocalDescendant(candidateId, ancestorId) {
     cur = localNotes.find((n) => n.id === cur.parentId);
   }
   return false;
+}
+
+/* Local counterpart of js/drive.js's populateDriveFolderSelect — fills the
+   create modal's parent-folder picker with local folders, indented by depth. */
+function populateLocalFolderSelect(sel, rootOptionHtml) {
+  sel.innerHTML = rootOptionHtml;
+  appendLocalFolderOptions(sel);
+}
+
+/* One <option> per local folder (value = its "local-…" id), indented by
+   depth — also used by the calendar's folder filter (js/calendar.js). */
+function appendLocalFolderOptions(container) {
+  function addOptions(parentId, prefix) {
+    const folders = getLocalChildren(parentId)
+      .filter((n) => n.type === "folder")
+      .sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+    for (const f of folders) {
+      const opt = document.createElement("option");
+      opt.value = f.id;
+      opt.textContent = prefix + f.title;
+      container.appendChild(opt);
+      addOptions(f.id, prefix + "  ");
+    }
+  }
+  addOptions(null, "");
 }
 
 function countLocalDocs(parentId) {
@@ -712,24 +721,51 @@ async function connectToRootHandle(rootHandle, isNewConnection) {
   maybeCheckDriveNewer();
 }
 
-async function rescanLocalFolder() {
+/* "Folder/Sub/name.txt" — a real-FS node's position on disk. */
+function localNodePath(node) {
+  const parts = [];
+  for (let n = node; n; n = n.parentId ? localNotes.find((p) => p.id === n.parentId) : null) {
+    parts.unshift(n.name || n.title);
+  }
+  return parts.join("/");
+}
+
+function localChildPath(parentId, name) {
+  const parent = parentId ? localNotes.find((n) => n.id === parentId) : null;
+  return parent ? localNodePath(parent) + "/" + name : name;
+}
+
+/* Re-reads the whole folder but keeps every existing node's id (matched by
+   path), so expanded folders and the open note survive. When a folder was
+   just renamed/moved, pass its old and new path so its subtree keeps its
+   ids under the new location too. */
+async function rescanLocalFolder(movedFrom, movedTo) {
   if (!localRootHandle) return;
-  localNotes = await walkLocalFolder(localRootHandle, null);
+  const idByPath = new Map(localNotes.map((n) => [localNodePath(n), n.id]));
+  if (movedFrom) {
+    for (const [path, id] of [...idByPath]) {
+      if (path === movedFrom || path.startsWith(movedFrom + "/")) {
+        idByPath.set(movedTo + path.slice(movedFrom.length), id);
+      }
+    }
+  }
+  localNotes = await walkLocalFolder(localRootHandle, null, "", idByPath);
   renderLocalNotes(currentSearchValue());
 }
 
 /* Recursively lists one real directory's contents into flat `localNotes`
    entries. Bodies are NOT read here (lazy — only on open), so this stays
    fast even for large folders. */
-async function walkLocalFolder(dirHandle, parentId) {
+async function walkLocalFolder(dirHandle, parentId, parentPath = "", idByPath = new Map()) {
   const nodes = [];
   for await (const [name, handle] of dirHandle.entries()) {
     // The planner's reserved folder (see plannerFsDir in js/planner.js) is
     // app data, not documents — keep it out of the tree, like on Drive.
     if (parentId === null && handle.kind === "directory" && name === PLANNER_FOLDER_NAME) continue;
+    const path = parentPath ? parentPath + "/" + name : name;
     if (handle.kind === "directory") {
       const now = new Date().toISOString();
-      const folderId = genLocalId();
+      const folderId = idByPath.get(path) || genLocalId();
       nodes.push({
         id: folderId,
         type: "folder",
@@ -741,7 +777,7 @@ async function walkLocalFolder(dirHandle, parentId) {
         handle,
         ext: null,
       });
-      const children = await walkLocalFolder(handle, folderId);
+      const children = await walkLocalFolder(handle, folderId, path, idByPath);
       nodes.push(...children);
     } else if (handle.kind === "file" && isDriveDocName(name)) {
       const file = await handle.getFile();
@@ -749,7 +785,7 @@ async function walkLocalFolder(dirHandle, parentId) {
       const extMatch = name.match(DOC_EXT_REGEX);
       const ext = extMatch ? extMatch[0].toLowerCase() : ".txt";
       nodes.push({
-        id: genLocalId(),
+        id: idByPath.get(path) || genLocalId(),
         type: "note",
         parentId,
         title: cleanTitle,
@@ -817,10 +853,10 @@ async function createLocalNoteFs(parentId, ext, presetTitle, presetBody) {
   openLocalNote(node.id);
 }
 
-async function createLocalFolderFs(parentId) {
+async function createLocalFolderFs(parentId, presetTitle) {
   const dir = resolveParentDirHandle(parentId);
   if (!dir) return;
-  const baseTitle = t("local.newFolderDefaultName");
+  const baseTitle = presetTitle || t("local.newFolderDefaultName");
   const { name, title } = await uniqueLocalName(dir, baseTitle, (t) => t);
   const handle = await dir.getDirectoryHandle(name, { create: true });
   const now = new Date().toISOString();
@@ -906,6 +942,7 @@ async function renameLocalNoteFs(id, newTitle, newCreatedDate) {
 
   if (node.type === "folder") {
     const { name: newName } = await uniqueLocalName(parentDir, finalTitle, (t) => t, node.name);
+    const oldPath = localNodePath(node);
     if (newName !== node.name) {
       const newDirHandle = await parentDir.getDirectoryHandle(newName, { create: true });
       await copyLocalFolderContents(node.handle, newDirHandle);
@@ -913,7 +950,7 @@ async function renameLocalNoteFs(id, newTitle, newCreatedDate) {
     }
     // Folder contents (and their handles) are cheapest to refresh via a full
     // rescan rather than surgically patching every descendant's handle.
-    await rescanLocalFolder();
+    await rescanLocalFolder(oldPath, localChildPath(node.parentId, newName));
     return;
   }
 
@@ -957,12 +994,13 @@ async function moveLocalNodeFs(id, newParentId) {
 
   if (node.type === "folder") {
     const { name: newName } = await uniqueLocalName(newParentDir, node.title, (t) => t);
+    const oldPath = localNodePath(node);
     const newDirHandle = await newParentDir.getDirectoryHandle(newName, { create: true });
     await copyLocalFolderContents(node.handle, newDirHandle);
     await oldParentDir.removeEntry(node.name, { recursive: true });
     // Same as renameLocalNoteFs's folder branch: cheapest to refresh every
     // descendant handle via a full rescan rather than patching them by hand.
-    await rescanLocalFolder();
+    await rescanLocalFolder(oldPath, localChildPath(newParentId, newName));
     return;
   }
 
@@ -996,6 +1034,7 @@ async function saveLocalNowFs() {
 
   if (!titleChanged && note.body === newBody) {
     localDirty = false;
+    setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
     return;
   }
 
@@ -1047,7 +1086,7 @@ async function migrateIdbToFolder(rootHandle) {
         } else {
           const created = n.createdTime ? new Date(n.createdTime) : new Date();
           const { name } = await uniqueLocalName(destDirHandle, n.title, (t) =>
-            buildStoredName(t, ".txt", created),
+            buildStoredName(t, n.ext === ".md" ? ".md" : ".txt", created),
           );
           const fileHandle = await destDirHandle.getFileHandle(name, { create: true });
           const writable = await fileHandle.createWritable();

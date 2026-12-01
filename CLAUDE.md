@@ -217,3 +217,37 @@
   `https://ryugunlee.github.io/AndysNote/oauth-callback.html`(+ 로컬 테스트용
   `http://localhost:8000/oauth-callback.html`)를 등록하고, OAuth 동의 화면이
   "Testing"이면 refresh_token이 7일 후 만료되므로 "In production"인지 확인해야 한다.
+
+### 2026-12-01 — 로컬 중심 저장: '기본 저장소' 설정, 드라이브→PC 불러오기 알림, UI 통일
+- 결정: 드라이브 우선이던 앱을 로컬 중심으로도 쓸 수 있게 한다. 드라이브↔로컬
+  복사/붙여넣기 기능은 따로 만들지 않는다(트리 간 드래그 복사가 이미 있음).
+- 결정 사항:
+  - 로컬 폴더 "다시 연결"이 권한 거부·폴더 없음일 때 조용히 끝나던 버그를 고치고,
+    실패하면 폴더 재선택으로 넘어간다. 웹앱은 폴더 권한을 코드로 영구 유지할 수
+    없으므로, 크롬 권한 창의 "방문할 때마다 허용"을 안내하는 방식으로 연결을 유지한다.
+  - 설정 `behavior.defaultStorage`("drive" 기본 | "local")를 추가. 로컬이면
+    사이드바에서 로컬 트리가 위(메인 영역)로 오고, 로그인해도 열려 있는 로컬
+    문서를 드라이브 모드로 끊지 않으며, 플래너도 로컬에 저장한다.
+  - 플래너 로컬 저장은 브라우저 저장소가 아니라 **로컬 폴더의
+    `AndysNote/Calendar/`에 드라이브와 같은 JSON 형식**으로 한다(사람이 볼 수 있고
+    드라이브와 비교 쉬움). 이 폴더는 드라이브처럼 로컬 트리에서 숨긴다 — 그래서
+    로컬 최상위에 `Calendar`라는 이름의 일반 폴더는 트리에 보이지 않는다.
+  - 앱을 켤 때(기본 저장소=로컬, 로그인+폴더 연결 완료 시 세션당 1회) 드라이브에
+    PC보다 최신인 문서가 있으면 알림과 "PC로 불러오기" 버튼을 띄운다. 불러오기는
+    **더 최신인 것만**: 로컬에 없는 문서, 또는 드라이브 수정 시각이 더 늦고 내용도
+    다른 문서. 비교 이후 로컬에서 다시 고친 파일은 덮어쓰지 않는다.
+  - 로컬 트리 UI는 **드라이브 방식으로 통일**: 헤더 '+' 하나 → 공용 생성 모달
+    (제목·종류·폴더), 이름순 정렬, 열린 폴더 아이콘, 폴더 안 '+ 새 문서', 같은 검색
+    규칙(문서 제목만 매칭), 컨텍스트 메뉴 동일. 가져오기 버튼은 로컬에만 남긴다.
+    캘린더 폴더 필터에도 로컬 폴더를 추가했다.
+- 이유: 사용자가 주로 PC에서 로컬 파일 중심으로 쓰고, 휴대폰에서 드라이브에 쓴 글을
+  PC 로컬로 받아오길 원함. 두 트리의 동작이 달라 헷갈리지 않도록 통일을 요청함.
+- 영향: `js/settings.js`(설정·`isLocalFirst()`), `js/auth.js`(로그인 시 storageMode
+  유지, 비교 트리거), `js/sync.js`(`maybeCheckDriveNewer`/`pullDriveNewer`),
+  `js/planner.js`(`plannerBackend()` drive/fs/idb, `plannerSwitchBackend`,
+  `plannerResetDataCaches`), `js/local.js`(다시 연결, 경로 기반 id 유지 rescan,
+  생성 함수에 제목 인자, 저장 상태 표시), `js/modal.js`(`openLocalModal`,
+  `modalTarget`), `js/sidebar.js`(`folderIcon`/`newDocButton` 공용화),
+  `js/editor.js`(내보내기를 `exportCurrentDoc`으로 옮겨 드라이브 문서도 지원),
+  `js/calendar.js`(로컬 폴더 필터), `index.html`(local-first CSS, 알림 UI, 로컬
+  헤더 버튼 정리). 휴대폰(폴더 접근 불가)은 기존처럼 브라우저 저장소 폴백을 쓴다.

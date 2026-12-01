@@ -29,6 +29,7 @@ async function openDoc(node) {
   document.getElementById("writing-panel").classList.remove("hidden");
 
   renderSidebar(currentSearchValue());
+  renderLocalNotes(currentSearchValue()); // drop the previous local row's highlight
 
   const parsedName = parseCreatedFromName(node.name);
   const title = parsedName.cleanTitle;
@@ -188,6 +189,49 @@ function formatPrintDate(date) {
   return date
     ? date.toLocaleDateString(localeTag(), { month: "short", day: "numeric", year: "numeric" })
     : "";
+}
+
+/* Saves the open document (Drive or local) as a file on this computer —
+   what's in the editor right now, with the document's own extension so .md
+   stays Markdown. */
+async function exportCurrentDoc() {
+  if (!currentFileId) return;
+  let ext = ".txt";
+  if (storageMode === "local") {
+    const note = localNotes.find((n) => n.id === currentFileId);
+    if (note && note.ext === ".md") ext = ".md";
+  } else {
+    const node = findNodeById(currentFileId, driveTree);
+    const m = node && node.name.match(DOC_EXT_REGEX);
+    if (m && m[0].toLowerCase() === ".md") ext = ".md";
+  }
+  const mime = ext === ".md" ? "text/markdown" : "text/plain";
+  const title = document.getElementById("doc-title").value.trim() || t("editor.titlePlaceholder");
+  const blob = new Blob([editorGetText()], { type: mime });
+  const filename = title + ext;
+
+  if (window.showSaveFilePicker) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: filename,
+        types: [{ description: t("local.textFileDescription"), accept: { [mime]: [ext] } }],
+      });
+      const writable = await handle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+      return;
+    } catch (e) {
+      if (e.name === "AbortError") return;
+      console.error("showSaveFilePicker failed", e);
+    }
+  }
+
+  // Fallback: download
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(a.href);
 }
 
 function printCurrentDoc() {

@@ -18,12 +18,23 @@ function docFileSpec(type) {
     : { ext: ".txt", mimeType: FILE_MIME };
 }
 
+/* Drive code calls this whenever driveTree changes — while the modal is open
+   for the local tree it must keep showing local folders instead. */
 function populateModalFolders() {
   const sel = document.getElementById("modal-folder");
-  populateDriveFolderSelect(sel, '<option value="">' + escapeHtml(t("modal.rootFolderOption")) + "</option>");
+  const rootOption = '<option value="">' + escapeHtml(t("modal.rootFolderOption")) + "</option>";
+  if (modalTarget === "local") populateLocalFolderSelect(sel, rootOption);
+  else populateDriveFolderSelect(sel, rootOption);
 }
 
-function openModal(folderId = null, type = "doc") {
+/* Same create modal for the local tree — `parentId` null means the local root. */
+function openLocalModal(parentId = null, type = "doc") {
+  if (localFsSupported && !localFsConnected) return; // the tree shows the connect prompt instead
+  openModal(parentId, type, "local");
+}
+
+function openModal(folderId = null, type = "doc", target = "drive") {
+  modalTarget = target;
   const overlay = document.getElementById("modal-overlay");
   overlay.classList.add("open");
   const typeEl = document.getElementById("modal-type");
@@ -51,13 +62,25 @@ async function createItem() {
   const typeEl = document.getElementById("modal-type");
   const type = typeEl ? typeEl.value : "doc";
   const folderEl = document.getElementById("modal-folder");
-  const folderId = folderEl.value || andysNoteRootId;
 
   if (!title) {
     document.getElementById("modal-title").style.borderColor =
       "var(--accent)";
     return;
   }
+  if (modalTarget === "local") {
+    closeModal();
+    const parentId = folderEl.value || null;
+    try {
+      if (type === "folder") await createLocalFolder(parentId, title);
+      else await createLocalNote(parentId, docFileSpec(type).ext, title);
+    } catch (e) {
+      console.error("createItem (local) error", e);
+      setSyncStatus("error", t("sync.createFailed") + " · " + formatTime(new Date()));
+    }
+    return;
+  }
+  const folderId = folderEl.value || andysNoteRootId;
   if (!folderId) {
     folderEl.style.borderColor = "var(--accent)";
     return;

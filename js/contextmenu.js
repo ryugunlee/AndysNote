@@ -183,9 +183,8 @@ function localFolderContextMenu(e, node, nameEl) {
   e.preventDefault();
   e.stopPropagation();
   showContextMenu(e.clientX, e.clientY, [
-    { label: t("sidebar.newLocalNote"), onClick: () => createLocalNote(node.id) },
-    { label: t("sidebar.newLocalMdNote"), onClick: () => createLocalNote(node.id, ".md") },
-    { label: t("sidebar.newFolder"), onClick: () => createLocalFolder(node.id) },
+    { label: t("sidebar.newDocument"), onClick: () => openLocalModal(node.id, "doc") },
+    { label: t("sidebar.newFolder"), onClick: () => openLocalModal(node.id, "folder") },
     null,
     {
       label: t("sidebar.menuRename"),
@@ -220,8 +219,7 @@ function localRootContextMenu(e) {
   if (localFsSupported && !localFsConnected) return;
   e.preventDefault();
   showContextMenu(e.clientX, e.clientY, [
-    { label: t("sidebar.newLocalNote"), onClick: () => createLocalNote(null) },
-    { label: t("sidebar.newLocalMdNote"), onClick: () => createLocalNote(null, ".md") },
-    { label: t("sidebar.newFolder"), onClick: () => createLocalFolder(null) },
+    { label: t("sidebar.newDocument"), onClick: () => openLocalModal(null, "doc") },
+    { label: t("sidebar.newFolder"), onClick: () => openLocalModal(null, "folder") },
   ]);
 }

@@ -542,7 +542,9 @@ async function saveToDriveNow() {
 }
 
 function retryDriveSave() {
-  if (currentFileId && driveAccessToken) {
+  if (storageMode === "local" && currentFileId) {
+    saveLocalNow();
+  } else if (currentFileId && driveAccessToken) {
     saveToDriveNow();
   } else if (driveAccessToken && !andysNoteRootId) {
     initDriveFilesystem();

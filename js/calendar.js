@@ -4,17 +4,12 @@
    here. Folders themselves never appear, only actual documents.
 
    collectDayEntries() takes an optional scopeFolderId to limit the
-   calendar to one Drive folder (picked via #cal-folder-filter):
+   calendar to one folder (picked via #cal-folder-filter) — a Drive folder
+   or a local one (local ids always start with "local-", see genLocalId):
      - Only that folder's DIRECT contents count — subfolders are not
        recursed into, by design (a deliberate "just this folder" scope, not
        "this folder and everything under it").
-     - Local notes drop out of view entirely whenever a folder scope is
-       active. They have no notion of Drive folders at all, and the app
-       has no existing concept of picking a "local folder" to scope by
-       (notes_local is managed via its own sidebar buttons, not a folder
-       tree picker) — so rather than inventing one, folder-scoping and
-       local notes are treated as independent: local notes only ever show
-       up in the unscoped "All folders" view. */
+     - The other storage's documents drop out of view while scoped. */
 function collectDayEntries(year, month, scopeFolderId) {
   const byDay = new Map();
   function push(day, entry) {
@@ -34,7 +29,17 @@ function collectDayEntries(year, month, scopeFolderId) {
     }
   }
 
-  if (scopeFolderId) {
+  function considerLocalNote(note) {
+    if (note.type !== "note" || !note.createdTime) return;
+    const d = new Date(note.createdTime);
+    if (d.getFullYear() === year && d.getMonth() === month) {
+      push(d.getDate(), { kind: "local", id: note.id, title: note.title || t("editor.titlePlaceholder") });
+    }
+  }
+
+  if (scopeFolderId && localNotes.some((n) => n.id === scopeFolderId)) {
+    getLocalChildren(scopeFolderId).forEach(considerLocalNote); // direct contents only
+  } else if (scopeFolderId) {
     const folderNode = findNodeById(scopeFolderId, driveTree);
     for (const n of (folderNode ? folderNode.children : [])) {
       if (n.mimeType === FOLDER_MIME) continue; // direct contents only, no recursion
@@ -53,13 +58,7 @@ function collectDayEntries(year, month, scopeFolderId) {
     }
     walkDrive(driveTree);
 
-    for (const note of localNotes) {
-      if (note.type !== "note" || !note.createdTime) continue;
-      const d = new Date(note.createdTime);
-      if (d.getFullYear() === year && d.getMonth() === month) {
-        push(d.getDate(), { kind: "local", id: note.id, title: note.title || t("editor.titlePlaceholder") });
-      }
-    }
+    localNotes.forEach(considerLocalNote);
   }
 
   return byDay;
@@ -182,16 +181,19 @@ function calJumpToMonth(value) {
   renderCalendar();
 }
 
-/* Rebuilds the folder-filter <select> from the current Drive tree, keeping
-   whatever's currently picked selected if it still exists (the tree can
-   change under it — e.g. loadEntireTree() resolving after this first
-   renders). Local folders aren't included — see collectDayEntries's doc
-   comment for why folder-scoping and local notes stay independent. */
+/* Rebuilds the folder-filter <select> from the current Drive tree plus the
+   local folders (in their own "notes_local" group), keeping whatever's
+   currently picked selected if it still exists (the trees can change under
+   it — e.g. loadEntireTree() resolving after this first renders). */
 function populateCalFolderFilter() {
   const sel = document.getElementById("cal-folder-filter");
   if (!sel) return;
   const prevValue = sel.value;
   populateDriveFolderSelect(sel, '<option value="">' + escapeHtml(t("cal.allFolders")) + "</option>");
+  const localGroup = document.createElement("optgroup");
+  localGroup.label = "notes_local";
+  appendLocalFolderOptions(localGroup);
+  if (localGroup.children.length) sel.appendChild(localGroup);
   if (prevValue && Array.from(sel.options).some((o) => o.value === prevValue)) {
     sel.value = prevValue;
   }

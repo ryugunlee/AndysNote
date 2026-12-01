@@ -44,6 +44,7 @@ let appLockPendingResolve = null; // resolver for the in-flight requireAppLock()
 let appLockRecoveryArmed = false; // true only right after "forgot PIN" sign-out; the next successful sign-in clears the PIN instead of asking for it
 
 /* ─── BULK SYNC (js/sync.js — Drive <-> local one-shot copy) ─── */
+let modalTarget = "drive"; // "drive" | "local" — which tree the open create modal creates in (js/modal.js)
 let bulkSyncInProgress = false; // guards against double-clicking push/pull
 let driveNewerChecked = false; // startup "Drive is newer than the local folder" check runs once per session
 let driveNewerCandidates = []; // [{ path, name, text, driveModified }] found by that check, pulled on demand

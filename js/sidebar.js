@@ -2,7 +2,7 @@
 function renderSidebar(filter = "") {
   const list = document.getElementById("folder-list");
   list.innerHTML = "";
-  const q = filter.toLowerCase();
+  const q = filter.trim().toLowerCase();
 
   if (!driveAccessToken) {
     list.innerHTML =
@@ -46,15 +46,6 @@ function renderFolderNode(node, container, q, depth) {
 
   const countKnown = node.loaded || node.children.length > 0;
   const docCount = countKnown ? countDocs(node) : "";
-  const icon_closed =
-    '<svg class="folder-icon closed" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
-    ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
-  const icon_open =
-    '<svg class="folder-icon open" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor"' +
-    ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"' +
-    ' fill="rgba(200,169,110,0.1)" stroke="currentColor"/></svg>';
 
   const folderEl = document.createElement("div");
   folderEl.className = "folder" + (isOpen ? " open" : "");
@@ -67,7 +58,7 @@ function renderFolderNode(node, container, q, depth) {
     '<svg class="folder-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
     ' stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">' +
     '<polyline points="9 18 15 12 9 6"/></svg>' +
-    (isOpen ? icon_open : icon_closed) +
+    folderIcon(isOpen) +
     '<span class="folder-name">' +
     escHtml(node.name) +
     "</span>" +
@@ -98,21 +89,43 @@ function renderFolderNode(node, container, q, depth) {
       items.appendChild(loadingEl);
     }
     renderNodes(node.children, items, q, depth + 1);
-    const addBtn = document.createElement("button");
-    addBtn.className = "new-doc-btn";
-    addBtn.onclick = (e) => {
-      e.stopPropagation();
-      openModal(node.id, "doc");
-    };
-    addBtn.innerHTML =
-      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"' +
-      ' stroke-linecap="round" stroke-linejoin="round">' +
-      '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
-      " " + escapeHtml(t("sidebar.newDocument"));
-    items.appendChild(addBtn);
+    items.appendChild(newDocButton(() => openModal(node.id, "doc")));
   }
 
   container.appendChild(folderEl);
+}
+
+/* Shared by both sidebar panels (Drive tree here, local tree in js/local.js). */
+function folderIcon(isOpen) {
+  const path = "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z";
+  if (!isOpen) {
+    return (
+      '<svg class="folder-icon closed" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+      ' stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+      '<path d="' + path + '"/></svg>'
+    );
+  }
+  return (
+    '<svg class="folder-icon open" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor"' +
+    ' stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="' + path + '" fill="rgba(200,169,110,0.1)" stroke="currentColor"/></svg>'
+  );
+}
+
+/* The "+ New document" row at the bottom of an open folder (both panels). */
+function newDocButton(onClick) {
+  const addBtn = document.createElement("button");
+  addBtn.className = "new-doc-btn";
+  addBtn.onclick = (e) => {
+    e.stopPropagation();
+    onClick();
+  };
+  addBtn.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"' +
+    ' stroke-linecap="round" stroke-linejoin="round">' +
+    '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>' +
+    " " + escapeHtml(t("sidebar.newDocument"));
+  return addBtn;
 }
 
 function renderFileNode(node, container, q, depth) {
