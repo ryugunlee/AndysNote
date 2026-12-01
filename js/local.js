@@ -707,6 +707,7 @@ async function connectToRootHandle(rootHandle, isNewConnection) {
     await migrateIdbToFolder(rootHandle);
   }
   await rescanLocalFolder();
+  maybeCheckDriveNewer();
 }
 
 async function rescanLocalFolder() {

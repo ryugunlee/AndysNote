@@ -2126,6 +2126,44 @@
         outline: none;
       }
 
+      /* ─── DRIVE-NEWER NOTICE (js/sync.js: maybeCheckDriveNewer) ─── */
+      .sync-notice {
+        position: fixed;
+        left: 50%;
+        top: 16px;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: calc(100vw - 32px);
+        padding: 8px 10px 8px 14px;
+        background: var(--surface);
+        border: 1px solid var(--border2);
+        border-radius: var(--radius);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        color: var(--text);
+        font-size: 13px;
+        font-family: var(--font-ui);
+        z-index: 160;
+      }
+      .sync-notice[hidden] {
+        display: none;
+      }
+      .sync-notice .btn {
+        font-size: 12px;
+        padding: 5px 10px;
+        white-space: nowrap;
+      }
+      .sync-notice-close {
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        padding: 0 4px;
+      }
+
       /* ─── DRAG-TO-TRASH (js/sidebar.js: initTrashDropTarget) ───
          Hidden until a sidebar item drag starts; floats above the sidebar
          so it's reachable from anywhere in either tree without scrolling. */
@@ -3004,6 +3042,14 @@
           id="sidebar-backdrop"
           onclick="closeSidebarMobile()"
         ></div>
+
+        <!-- "Drive has newer docs than the local folder" notice — shown once
+             at startup in local-first mode (see maybeCheckDriveNewer in js/sync.js) -->
+        <div class="sync-notice" id="sync-notice" hidden>
+          <span id="sync-notice-text"></span>
+          <button class="btn btn-accent" onclick="pullDriveNewer()" data-i18n="sync.driveNewerPull">Pull to PC</button>
+          <button class="sync-notice-close" onclick="dismissDriveNewerNotice()" title="Close" data-i18n-title="sync.driveNewerClose">&times;</button>
+        </div>
 
         <!-- Drag-to-trash drop target — hidden until a sidebar item drag
              starts (see wireDragSource/initTrashDropTarget in js/sidebar.js) -->

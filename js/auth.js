@@ -281,6 +281,7 @@ async function onSignedIn() {
   expandedFolders = new Set();
   plannerResetCaches(); // switch the planner from the IndexedDB backend to Drive
   await initDriveFilesystem();
+  maybeCheckDriveNewer();
   }
 
 /* ─── BOOT (js/app.js의 DOMContentLoaded에서 호출) ─── */

@@ -84,6 +84,92 @@ async function pullNodesToLocal(driveChildren, localParentId) {
   }
 }
 
+/* ─── STARTUP CHECK: Drive newer than the local folder ─────────────────────
+   Only when the default storage is local and BOTH sides are ready (signed in
+   + real folder connected) — whichever finishes second triggers it, once per
+   session. A Drive doc counts as "newer" when it's missing locally, or when
+   Drive's modifiedTime is later AND the text actually differs (a later
+   timestamp alone happens every time a local note is pushed to Drive).
+   Pulling never overwrites a local file edited after the check ran. */
+
+async function maybeCheckDriveNewer() {
+  if (driveNewerChecked || !isLocalFirst()) return;
+  if (!driveAccessToken || !andysNoteRootId || !localFsConnected) return;
+  driveNewerChecked = true;
+  try {
+    await loadEntireTree();
+    driveNewerCandidates = [];
+    await collectDriveNewer(driveTree, [], null);
+    if (driveNewerCandidates.length) showDriveNewerNotice(driveNewerCandidates.length);
+  } catch (e) {
+    console.error("maybeCheckDriveNewer failed", e);
+  }
+}
+
+/* `localParentId` is the matching local folder's id, or undefined once a
+   Drive folder has no local counterpart (everything below is then missing). */
+async function collectDriveNewer(driveChildren, path, localParentId) {
+  for (const node of driveChildren) {
+    if (node.mimeType === FOLDER_MIME) {
+      if (path.length === 0 && node.name === PLANNER_FOLDER_NAME) continue;
+      const localFolder =
+        localParentId === undefined
+          ? null
+          : getLocalChildren(localParentId).find((n) => n.type === "folder" && n.title === node.name);
+      await collectDriveNewer(node.children, [...path, node.name], localFolder ? localFolder.id : undefined);
+      continue;
+    }
+    if (!isDriveDocName(node.name)) continue;
+    const local =
+      localParentId === undefined
+        ? null
+        : getLocalChildren(localParentId).find((n) => n.type === "note" && n.name === node.name);
+    if (local && new Date(node.modifiedTime) <= new Date(local.modifiedTime)) continue;
+    const text = await driveGetFileText(node.id);
+    if (local && text === (await readLocalNodeBody(local))) continue;
+    driveNewerCandidates.push({ path, name: node.name, text, driveModified: node.modifiedTime });
+  }
+}
+
+function showDriveNewerNotice(count) {
+  const el = document.getElementById("sync-notice");
+  document.getElementById("sync-notice-text").textContent = t("sync.driveNewerNotice").replace("{n}", count);
+  el.hidden = false;
+}
+
+function dismissDriveNewerNotice() {
+  document.getElementById("sync-notice").hidden = true;
+}
+
+async function pullDriveNewer() {
+  dismissDriveNewerNotice();
+  if (bulkSyncInProgress) return;
+  bulkSyncInProgress = true;
+  setSyncStatus("saving", t("sync.pulling"));
+  await flushLocalSave();
+  const openNode = storageMode === "local" ? localNotes.find((n) => n.id === currentFileId) : null;
+  let pulled = 0;
+  try {
+    for (const c of driveNewerCandidates) {
+      let parentId = null;
+      for (const folderName of c.path) parentId = await findOrCreateLocalFolder(folderName, parentId);
+      const local = getLocalChildren(parentId).find((n) => n.type === "note" && n.name === c.name);
+      if (local && new Date(local.modifiedTime) > new Date(c.driveModified)) continue;
+      await writeLocalFileOverwrite(c.name, parentId, c.text);
+      pulled++;
+    }
+    driveNewerCandidates = [];
+    renderLocalNotes(currentSearchValue());
+    if (openNode && storageMode === "local" && currentFileId === openNode.id) await openLocalNote(openNode.id);
+    setSyncStatus("saved", t("sync.driveNewerPulled").replace("{n}", pulled) + " · " + formatTime(new Date()));
+  } catch (e) {
+    console.error("pullDriveNewer failed", e);
+    setSyncStatus("error", t("sync.pullFailed"));
+  } finally {
+    bulkSyncInProgress = false;
+  }
+}
+
 /* ─── DRAG-AND-DROP CROSS-STORAGE COPY ──────────────────────────────────────
    Moving an item between the local tree and the Drive tree isn't a real
    "move" (they're different storage backends), so a drag across the sidebar's

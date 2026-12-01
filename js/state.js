@@ -45,6 +45,8 @@ let appLockRecoveryArmed = false; // true only right after "forgot PIN" sign-out
 
 /* ─── BULK SYNC (js/sync.js — Drive <-> local one-shot copy) ─── */
 let bulkSyncInProgress = false; // guards against double-clicking push/pull
+let driveNewerChecked = false; // startup "Drive is newer than the local folder" check runs once per session
+let driveNewerCandidates = []; // [{ path, name, text, driveModified }] found by that check, pulled on demand
 
 /* ─── DRIVE CACHE (IndexedDB performance layer) ─── */
 let driveCacheDbPromise = null; // cached IndexedDB connection for the Drive cache
