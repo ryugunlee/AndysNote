@@ -14,18 +14,21 @@
    See plannerEnsureDayEntry()/plannerRenameDayColor() for exactly where
    that seed gets cloned vs. written through.
 
-   Storage is dual-backend so the planner works fully without signing in:
-     - Signed in  -> Google Drive, "AndysNote/Calendar/" (lastLabels.json +
-       one YYYY-MM.json per month). Only the low-level primitives from
-       js/drive.js (driveGet/drivePost/drivePatch/driveGetFileText) are used
-       here — never sync.js's tree-mutating helpers or drive.js's
-       driveTree/cache plumbing, so this reserved folder never leaks into
-       the sidebar's document tree (see resolvePlannerFolderId()).
-     - Signed out -> browser IndexedDB ("andysnote-planner"), same shape.
+   Storage has three backends, picked by plannerBackend():
+     - Drive (default storage = Drive, signed in) -> "AndysNote/Calendar/"
+       (lastLabels.json + one YYYY-MM.json per month). Only the low-level
+       primitives from js/drive.js (driveGet/drivePost/drivePatch/
+       driveGetFileText) are used here — never sync.js's tree-mutating
+       helpers or drive.js's driveTree/cache plumbing, so this reserved
+       folder never leaks into the sidebar's document tree (see
+       resolvePlannerFolderId()).
+     - Local folder (default storage = local, real folder connected) -> the
+       same files inside the connected local "AndysNote/Calendar/".
+     - Otherwise -> browser IndexedDB ("andysnote-planner"), same shape.
    Every other function in this file (rendering, painting, stats) is
-   backend-agnostic; only the plannerDrive-/plannerIdb-prefixed functions
-   below (plus loadPlannerLastLabels/loadPlannerMonth, which pick between
-   them) know which backend is active. */
+   backend-agnostic; only the plannerDrive-/plannerFs-/plannerIdb-prefixed
+   functions below (plus loadPlannerLastLabels/loadPlannerMonth and the
+   save functions, which pick between them) know which backend is active. */
 
 /* ─── STORAGE: IndexedDB (offline / signed-out backend) ─── */
 function plannerOpenDb() {
@@ -155,16 +158,22 @@ async function plannerDriveCreateFile(name, text) {
   return created.id;
 }
 
-async function plannerDriveLoadLastLabels() {
-  const file = await plannerDriveFindFile("lastLabels.json");
-  if (!file) return { labels: null, colorIds: null, colorPercents: null, fileId: null };
-  const parsed = JSON.parse((await driveGetFileText(file.id)) || "{}");
+/* Shared by the Drive and local-folder backends — both store the same
+   lastLabels.json shape. */
+function plannerParseLastLabels(parsed, fileId) {
   return {
     labels: parsed.labels && typeof parsed.labels === "object" ? parsed.labels : null,
     colorIds: Array.isArray(parsed.colorIds) ? parsed.colorIds : null,
     colorPercents: parsed.colorPercents && typeof parsed.colorPercents === "object" ? parsed.colorPercents : null,
-    fileId: file.id,
+    fileId,
   };
+}
+
+async function plannerDriveLoadLastLabels() {
+  const file = await plannerDriveFindFile("lastLabels.json");
+  if (!file) return { labels: null, colorIds: null, colorPercents: null, fileId: null };
+  const parsed = JSON.parse((await driveGetFileText(file.id)) || "{}");
+  return plannerParseLastLabels(parsed, file.id);
 }
 
 async function plannerDriveSaveLastLabels(labels, colorIds, colorPercents) {
@@ -186,8 +195,62 @@ async function plannerDriveSaveMonth(monthKey, entry) {
   else entry.fileId = await plannerDriveCreateFile(monthKey + ".json", text);
 }
 
-function plannerBackendIsDrive() {
-  return !!driveAccessToken;
+/* ─── STORAGE: local folder (default storage = local + real folder connected) ───
+   Same files as the Drive backend — "AndysNote/Calendar/lastLabels.json" and
+   one YYYY-MM.json per month — written into the connected local folder. That
+   Calendar folder is hidden from the local tree (see walkLocalFolder). */
+async function plannerFsDir() {
+  return localRootHandle.getDirectoryHandle(PLANNER_FOLDER_NAME, { create: true });
+}
+
+async function plannerFsRead(name) {
+  const dir = await plannerFsDir();
+  const handle = await dir.getFileHandle(name).catch(() => null);
+  if (!handle) return null;
+  return JSON.parse((await (await handle.getFile()).text()) || "{}");
+}
+
+async function plannerFsWrite(name, obj) {
+  const dir = await plannerFsDir();
+  const handle = await dir.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(JSON.stringify(obj, null, 2));
+  await writable.close();
+}
+
+async function plannerFsLoadLastLabels() {
+  return plannerParseLastLabels((await plannerFsRead("lastLabels.json")) || {}, null);
+}
+
+async function plannerFsSaveLastLabels(labels, colorIds, colorPercents) {
+  await plannerFsWrite("lastLabels.json", { labels, colorIds, colorPercents });
+}
+
+async function plannerFsLoadMonth(monthKey) {
+  return { data: (await plannerFsRead(monthKey + ".json")) || {}, fileId: null };
+}
+
+async function plannerFsSaveMonth(monthKey, data) {
+  await plannerFsWrite(monthKey + ".json", data);
+}
+
+/* "drive" | "fs" | "idb". Decided once and kept until plannerResetCaches(),
+   so a flush that runs right before a backend switch (sign-out, folder
+   connect, default-storage change) still writes to the store its cached
+   data came from. */
+function plannerBackend() {
+  if (!plannerBackendKind) {
+    if (isLocalFirst()) plannerBackendKind = localFsConnected ? "fs" : "idb";
+    else plannerBackendKind = driveAccessToken ? "drive" : "idb";
+  }
+  return plannerBackendKind;
+}
+
+/* Called when the default storage setting or the local folder connection
+   changes — flush under the old backend, then let the next load pick the new one. */
+async function plannerSwitchBackend() {
+  await flushPlannerSave();
+  plannerResetDataCaches();
 }
 
 function defaultPlannerLabels() {
@@ -288,9 +351,13 @@ function plannerAddColor() {
 async function loadPlannerLastLabels() {
   if (plannerLastLabels) return plannerLastLabels;
   try {
-    const loaded = plannerBackendIsDrive()
-      ? await plannerDriveLoadLastLabels()
-      : await plannerIdbLoadLastLabels();
+    const backend = plannerBackend();
+    const loaded =
+      backend === "drive"
+        ? await plannerDriveLoadLastLabels()
+        : backend === "fs"
+          ? await plannerFsLoadLastLabels()
+          : await plannerIdbLoadLastLabels();
     plannerColorIds = loaded.colorIds && loaded.colorIds.length ? loaded.colorIds : PLANNER_COLOR_IDS.slice();
     plannerColorPercents = loaded.colorPercents || defaultPlannerColorPercents(plannerColorIds);
     plannerLastLabels = loaded.labels || defaultPlannerLabels();
@@ -309,7 +376,9 @@ function schedulePlannerLastLabelsSave() {
   clearTimeout(plannerLastLabelsSaveTimer);
   plannerLastLabelsSaveTimer = setTimeout(async () => {
     try {
-      if (plannerBackendIsDrive()) await plannerDriveSaveLastLabels(plannerLastLabels, plannerColorIds, plannerColorPercents);
+      const backend = plannerBackend();
+      if (backend === "drive") await plannerDriveSaveLastLabels(plannerLastLabels, plannerColorIds, plannerColorPercents);
+      else if (backend === "fs") await plannerFsSaveLastLabels(plannerLastLabels, plannerColorIds, plannerColorPercents);
       else await plannerIdbSaveLastLabels(plannerLastLabels, plannerColorIds, plannerColorPercents);
     } catch (e) {
       console.error("savePlannerLastLabels failed", e);
@@ -330,9 +399,13 @@ async function loadPlannerMonth(year, month) {
   if (plannerMonthCache[monthKey]) return plannerMonthCache[monthKey];
   const entry = { fileId: null, data: {}, dirty: false };
   try {
-    const loaded = plannerBackendIsDrive()
-      ? await plannerDriveLoadMonth(monthKey)
-      : await plannerIdbLoadMonth(monthKey);
+    const backend = plannerBackend();
+    const loaded =
+      backend === "drive"
+        ? await plannerDriveLoadMonth(monthKey)
+        : backend === "fs"
+          ? await plannerFsLoadMonth(monthKey)
+          : await plannerIdbLoadMonth(monthKey);
     entry.data = loaded.data || {};
     entry.fileId = loaded.fileId || null;
   } catch (e) {
@@ -374,7 +447,9 @@ async function flushPlannerSave() {
     const entry = plannerMonthCache[monthKey];
     if (!entry) continue;
     try {
-      if (plannerBackendIsDrive()) await plannerDriveSaveMonth(monthKey, entry);
+      const backend = plannerBackend();
+      if (backend === "drive") await plannerDriveSaveMonth(monthKey, entry);
+      else if (backend === "fs") await plannerFsSaveMonth(monthKey, entry.data);
       else await plannerIdbSaveMonth(monthKey, entry.data);
       entry.dirty = false;
     } catch (e) {
@@ -384,12 +459,19 @@ async function flushPlannerSave() {
   }
 }
 
-/* Backend switches (sign in / sign out) invalidate every in-memory cache —
-   the data underneath plannerMonthCache/plannerLastLabels now points at a
-   different store entirely. Called from auth.js. */
+/* Sign in / sign out: the Drive session changed, so the Drive Calendar
+   folder id goes too, along with every data cache. Called from auth.js. */
 function plannerResetCaches() {
   plannerFolderId = null;
   plannerFolderResolvePromise = null;
+  plannerResetDataCaches();
+}
+
+/* Any backend switch invalidates the in-memory data — plannerMonthCache/
+   plannerLastLabels now point at a different store entirely. Keeps
+   plannerFolderId, which the Drive sidebar still needs to hide Calendar/. */
+function plannerResetDataCaches() {
+  plannerBackendKind = null;
   plannerLastLabels = null;
   plannerColorIds = null;
   plannerColorPercents = null;
@@ -417,7 +499,7 @@ function plannerDayEntryHasContent(dayEntry) {
 /* ─── LOCAL IMPORT (signed-in day with no Drive record yet, but a local
    IndexedDB record from before signing in / while signed out) ─── */
 async function plannerLocalDayHasData(dayKey) {
-  if (!plannerBackendIsDrive()) return false; // already on the local backend
+  if (plannerBackend() === "idb") return false; // already on the browser-storage backend
   const monthKey = dayKey.slice(0, 7);
   const rec = await plannerIdbGet(PLANNER_MONTHS_STORE, monthKey).catch(() => null);
   return plannerDayEntryHasContent(rec && rec.data && rec.data[dayKey]);

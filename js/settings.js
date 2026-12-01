@@ -209,6 +209,7 @@ function setSetting(path, value) {
   applySettings();
   if (path === "ui.indentMode") editorRefreshIndentDisplay();
   if (path === "ui.language") refreshUiLanguage();
+  if (path === "behavior.defaultStorage") plannerSwitchBackend();
 
   // Disabling autosave/sync must take effect immediately: cancel any save
   // already queued on a debounce timer before the toggle flipped.

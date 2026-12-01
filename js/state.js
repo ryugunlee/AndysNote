@@ -58,6 +58,7 @@ let folderLoadPromises = {}; // in-flight ensureFolderLoaded() promises by folde
    Activity names are per-day (each day gets its own {labels, slots} entry in
    plannerMonthCache); plannerLastLabels is only the "recent names" seed
    cloned into a brand-new day, never a live shared mapping. */
+let plannerBackendKind = null; // "drive" | "fs" | "idb" — see plannerBackend() in planner.js; null = decide on next use
 let plannerFolderId = null; // Drive ID of "AndysNote/Calendar/" (also the sidebar-hide filter key)
 let plannerFolderResolvePromise = null; // in-flight resolvePlannerFolderId() promise (dedupe)
 let plannerDbPromise = null; // cached IndexedDB connection for the offline planner store

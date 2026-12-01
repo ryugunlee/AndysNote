@@ -663,6 +663,7 @@ function renderLocalConnectPrompt(list) {
 function forgetLocalRootHandle(messageKey) {
   localRootHandle = null;
   localFsConnected = false;
+  plannerResetDataCaches(); // the planner can't keep writing into a folder we no longer have
   renderLocalNotes(currentSearchValue());
   setSyncStatus("error", t(messageKey));
 }
@@ -707,6 +708,7 @@ async function connectToRootHandle(rootHandle, isNewConnection) {
     await migrateIdbToFolder(rootHandle);
   }
   await rescanLocalFolder();
+  if (isLocalFirst()) await plannerSwitchBackend(); // browser storage -> the folder's Calendar/
   maybeCheckDriveNewer();
 }
 
@@ -722,6 +724,9 @@ async function rescanLocalFolder() {
 async function walkLocalFolder(dirHandle, parentId) {
   const nodes = [];
   for await (const [name, handle] of dirHandle.entries()) {
+    // The planner's reserved folder (see plannerFsDir in js/planner.js) is
+    // app data, not documents — keep it out of the tree, like on Drive.
+    if (parentId === null && handle.kind === "directory" && name === PLANNER_FOLDER_NAME) continue;
     if (handle.kind === "directory") {
       const now = new Date().toISOString();
       const folderId = genLocalId();
