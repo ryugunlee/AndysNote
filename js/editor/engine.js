@@ -692,6 +692,14 @@ function richHandleKeyDown(e) {
     return;
   }
 
+  // An IME (Korean etc.) is about to compose over the selection. Composition
+  // can't be intercepted, so the selected lines are removed just before it.
+  if (e.keyCode === 229 && !e.isComposing && !mod && /^Key/.test(e.code)) {
+    const beyond = richSelectionBeyondFocusedLine();
+    if (beyond) richApplyEdit(beyond.start, beyond.end, "");
+    return;
+  }
+
   if (e.key !== "Enter") return;
   e.preventDefault();
   const { start, end } = richGetSelectionOffsets();
@@ -701,6 +709,15 @@ function richHandleKeyDown(e) {
 
 function richHandleBeforeInput(e) {
   if (!richMode || richPreviewMode) return;
+
+  if (e.inputType === "insertText" || e.inputType.startsWith("delete")) {
+    const beyond = richSelectionBeyondFocusedLine();
+    if (beyond) {
+      e.preventDefault();
+      richApplyEdit(beyond.start, beyond.end, e.inputType === "insertText" ? e.data || "" : "");
+      return;
+    }
+  }
 
   switch (e.inputType) {
     case "insertParagraph":
@@ -841,22 +858,15 @@ function richHandleMouseDown(e) {
     e.preventDefault();
     return;
   }
-  let node, offset;
-  if (document.caretPositionFromPoint) {
-    const pos = document.caretPositionFromPoint(e.clientX, e.clientY);
-    if (!pos) return;
-    node = pos.offsetNode;
-    offset = pos.offset;
-  } else if (document.caretRangeFromPoint) {
-    const range = document.caretRangeFromPoint(e.clientX, e.clientY);
-    if (!range) return;
-    node = range.startContainer;
-    offset = range.startOffset;
-  } else {
-    return;
-  }
+  if (e.button !== 0 || e.shiftKey) return; // right-click / Shift+click: keep or extend the selection natively
+  const point = caretFromPoint(e.clientX, e.clientY);
+  if (!point) return;
+  const { node, offset } = point;
   const idx = resolveLineIndex(node, offset);
   if (idx === -1) return;
+  // Double/triple click: the first click already made this line raw, so the
+  // browser's own word/line selection is safe here.
+  if (e.detail > 1 && idx === _focusedLine) return;
 
   // Compute the raw offset against the mapping as it exists right now
   // (pre-conversion), then convert and place the caret ourselves. We also
@@ -871,6 +881,55 @@ function richHandleMouseDown(e) {
   switchFocusedLine(idx);
   placeCaretInLine(_lineEls[idx], _lineMappings[idx], rawOffset);
   _richEl.focus();
+  richStartDragSelection();
+}
+
+function caretFromPoint(x, y) {
+  if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(x, y);
+    return pos && { node: pos.offsetNode, offset: pos.offset };
+  }
+  if (document.caretRangeFromPoint) {
+    const range = document.caretRangeFromPoint(x, y);
+    return range && { node: range.startContainer, offset: range.startOffset };
+  }
+  return null;
+}
+
+/* richHandleMouseDown's preventDefault also cancels the browser's own drag
+   selection, so dragging extends the selection from the caret just placed. */
+function richStartDragSelection() {
+  const { anchorNode, anchorOffset } = window.getSelection();
+  const wrap = _richEl.closest(".editor-wrap");
+  const onMove = (e) => {
+    if (!(e.buttons & 1)) {
+      stop();
+      return;
+    }
+    const box = wrap.getBoundingClientRect();
+    if (e.clientY < box.top) wrap.scrollTop -= 20;
+    else if (e.clientY > box.bottom) wrap.scrollTop += 20;
+    const point = caretFromPoint(e.clientX, e.clientY);
+    if (!point || !anchorNode.isConnected || !_richEl.contains(point.node)) return;
+    window.getSelection().setBaseAndExtent(anchorNode, anchorOffset, point.node, point.offset);
+  };
+  const stop = () => {
+    document.removeEventListener("mousemove", onMove);
+    document.removeEventListener("mouseup", stop);
+  };
+  document.addEventListener("mousemove", onMove);
+  document.addEventListener("mouseup", stop);
+}
+
+/* A selection reaching outside the focused line can't be edited natively:
+   richHandleInput only mirrors the focused line, so the saved text would no
+   longer match the screen. Returns that selection's offsets, or null. */
+function richSelectionBeyondFocusedLine() {
+  const { start, end } = richGetSelectionOffsets();
+  if (start === null || end === null || start === end) return null;
+  const from = lineAndOffsetForAbsolute(start).line;
+  const to = lineAndOffsetForAbsolute(end).line;
+  return from === _focusedLine && to === _focusedLine ? null : { start, end };
 }
 
 /* ─── Rich mode: toolbar actions (called from js/markdown.js) ─── */
