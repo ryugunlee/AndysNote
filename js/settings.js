@@ -137,6 +137,7 @@ function defaultSettings() {
       autoSave: true, // debounced autosave on edits
       driveSync: true, // push Drive docs to Google Drive automatically
       defaultStorage: "drive", // "drive" | "local" — which storage the app centers on (sidebar order, sign-in behavior, planner)
+      sidebarTrees: "both", // "both" | "drive" | "local" — which note lists the sidebar shows; nothing else changes
     },
     security: {
       pinEnabled: false, // require a 4-digit PIN to enter a Google-signed-in session — see js/lock.js
@@ -279,6 +280,8 @@ function applySettings() {
 
   document.body.classList.toggle("compact", !!appSettings.ui.compactMode);
   document.body.classList.toggle("local-first", isLocalFirst());
+  document.body.classList.toggle("hide-drive-tree", appSettings.behavior.sidebarTrees === "local");
+  document.body.classList.toggle("hide-local-tree", appSettings.behavior.sidebarTrees === "drive");
 
   applyTranslations();
 }
@@ -330,6 +333,22 @@ function settingsTabs() {
                 { value: "drive", label: t("settings.defaultStorageDrive") },
                 { value: "local", label: t("settings.defaultStorageLocal") },
               ],
+            },
+            {
+              path: "behavior.sidebarTrees",
+              label: t("settings.sidebarTrees"),
+              type: "select",
+              options: [
+                { value: "both", label: t("settings.sidebarTreesBoth") },
+                { value: "drive", label: t("settings.sidebarTreesDrive") },
+                { value: "local", label: t("settings.sidebarTreesLocal") },
+              ],
+            },
+            localFsSupported && {
+              type: "button",
+              label: t("settings.localFolder"),
+              buttonText: t("settings.localFolderButton"),
+              onClick: "changeLocalFolder",
             },
           ],
         },
@@ -492,7 +511,7 @@ function renderSettingsGroups(groups) {
   for (const g of groups) {
     html += '<div class="settings-group">';
     html += '<div class="settings-group-title">' + g.title + "</div>";
-    for (const field of g.fields) {
+    for (const field of g.fields.filter(Boolean)) {
       // "button" fields (e.g. the sync push/pull actions) have no path —
       // they don't read or write a setting, just trigger an action.
       const val = field.path ? getSetting(field.path) : undefined;

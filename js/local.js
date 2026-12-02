@@ -696,6 +696,78 @@ async function connectLocalFolder() {
   }
 }
 
+/* Settings: switch to another folder on this PC. The old folder's files are
+   left alone. Everything still pending for the old folder is saved there
+   first, and the open note is closed, so nothing can be written into a
+   same-named file in the new folder. */
+async function changeLocalFolder() {
+  if (bulkSyncInProgress) {
+    setSyncStatus("error", t("local.changeBusy"));
+    return;
+  }
+  if (!localRootHandle) return connectLocalFolder();
+  let rootHandle;
+  try {
+    const parentHandle = await window.showDirectoryPicker({
+      id: "andysnote-local",
+      mode: "readwrite",
+      startIn: "documents",
+    });
+    rootHandle = await parentHandle.getDirectoryHandle(ANDYSNOTE_ROOT_NAME, { create: true });
+    if (await localRootHandle.isSameEntry(rootHandle)) {
+      if (localFsConnected) setSyncStatus("saved", t("local.changeSame"));
+      else await reconnectLocalFolder();
+      return;
+    }
+  } catch (e) {
+    if (e.name !== "AbortError") {
+      console.error("changeLocalFolder failed", e);
+      setSyncStatus("error", t("local.connectFailed"));
+    }
+    return;
+  }
+
+  const noteOpen = storageMode === "local" && currentFileId;
+  if (noteOpen && localFsConnected) {
+    await flushLocalSave();
+    const note = localNotes.find((n) => n.id === currentFileId);
+    if (note && note.body !== editorGetText()) await saveLocalNow();
+    if (note && note.body !== editorGetText()) {
+      setSyncStatus("error", t("local.changeUnsaved"));
+      return;
+    }
+  }
+  await flushPlannerSave();
+  if (plannerDirtyMonths.size) {
+    setSyncStatus("error", t("local.changeUnsaved"));
+    return;
+  }
+  plannerResetDataCaches();
+  if (noteOpen) showEmptyState();
+  clearTimeout(localSaveTimer);
+  localSaveTimer = null;
+  localDirty = false;
+  // Ids are kept by path across rescans, so the old list must not be there.
+  localNotes = [];
+  localExpandedFolders.clear();
+  if (calScopeFolderId && !findNodeById(calScopeFolderId, driveTree)) calScopeFolderId = null;
+  driveNewerChecked = false;
+  driveNewerCandidates = [];
+  dismissDriveNewerNotice();
+  claudeForgetLocalFolder();
+
+  localRootHandle = rootHandle;
+  try {
+    await localHandlePut("root", { handle: rootHandle });
+    await connectToRootHandle(rootHandle, /*isNewConnection*/ true);
+    renderCalendar();
+    setSyncStatus("saved", t("local.changeDone"));
+  } catch (e) {
+    console.error("changeLocalFolder failed", e);
+    forgetLocalRootHandle("local.connectFailed");
+  }
+}
+
 async function reconnectLocalFolder() {
   if (!localRootHandle) return connectLocalFolder();
   const perm = await localRootHandle.requestPermission({ mode: "readwrite" }).catch(() => "denied");

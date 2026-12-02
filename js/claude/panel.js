@@ -98,6 +98,14 @@ function claudeFolderMenuItems(source, id, name) {
   ];
 }
 
+/* The local folder was switched (js/local.js), so a local choice is stale. */
+function claudeForgetLocalFolder() {
+  const folder = getSetting("claude.folder");
+  if (!folder || folder.source !== "local") return;
+  setSetting("claude.folder", null);
+  claudeResetChat();
+}
+
 /* A different folder starts a new conversation. */
 function claudeUseFolder(folder) {
   setSetting("claude.folder", folder);

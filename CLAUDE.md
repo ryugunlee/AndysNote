@@ -318,3 +318,14 @@
 - 영향: `js/claude/{notes,panel,api}.js`(`drivenotes.js`는 `notes.js`로 바뀜),
   `js/contextmenu.js`, `js/settings.js`(`claude.folder`), `js/config.js`, `js/state.js`,
   `js/i18n.js`, `index.html`, `tools/claude-bridge/bridge.py`, `README.md`, `privacy.html`.
+
+### 2026-12-03 — 왼쪽 목록 하나 숨기기, 로컬 폴더 바꾸기
+- 결정: 설정 `behavior.sidebarTrees`("both" 기본 | "drive" | "local")로 왼쪽 목록 중
+  하나를 숨길 수 있다. 설정에서 로컬 폴더를 다른 폴더로 바꿀 수 있다.
+- 결정 사항:
+  - 숨기는 것은 화면뿐이다. 저장·동기화·캘린더는 그대로다. 로그인 버튼은 남긴다.
+  - 폴더를 바꿔도 원래 폴더의 파일은 옮기거나 지우지 않는다. 먼저 열린 글과
+    플래너를 원래 폴더에 저장하고 글을 닫는다. 저장에 실패하면 바꾸지 않는다.
+- 이유: 대량 동기화 뒤 두 목록이 똑같아 보기 어려움. 연결한 폴더를 바꿀 방법이 없었음.
+- 영향: `js/settings.js`, `js/local.js`(`changeLocalFolder`), `js/claude/panel.js`,
+  `js/i18n.js`, `index.html`.
