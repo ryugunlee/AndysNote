@@ -202,6 +202,18 @@ const I18N = {
     "local.fallbackNotice":
       "Your browser doesn't support real folder access, so local notes are stored like internal cache files on this computer, not visible files.",
     "claude.title": "Claude",
+    "claude.drive": "Drive",
+    "claude.driveAll": "Drive: everything in AndysNote",
+    "claude.driveSelected": "Drive: selected folder",
+    "claude.driveNeedsSignin": "Drive: sign in first",
+    "claude.pc": "PC",
+    "claude.pickPc": "Pick a PC folder...",
+    "claude.copying": "Getting Drive notes...",
+    "claude.error.not_found": "The bridge program is an old version. Update the AndysNote folder, then close the black window and run start.bat again.",
+    "claude.error.drive_signin": "Sign in to Google in the app first.",
+    "claude.error.drive_read": "Couldn't read the Drive folder. Try again or choose another folder.",
+    "claude.error.too_many_notes": "Too many notes. Choose a smaller folder.",
+    "claude.error.copy_failed": "Couldn't save the copy of your notes on this PC.",
     "claude.help": "How to use",
     "claude.helpButton": "Open",
     "claude.helpText":
@@ -213,7 +225,7 @@ const I18N = {
       "2. Copy the secret code from the black window into this settings tab.\n" +
       "3. Turn on AI assistant mode.\n" +
       "4. Press Claude at the top. If the browser asks about local network access, allow it.\n" +
-      "5. Press Choose folder and pick the notes Claude may read.\n" +
+      "5. In the list at the top of the panel, pick the Drive or PC folder Claude may read.\n" +
       "\n" +
       "[After that]\n" +
       "Just double-click start.bat. To turn it off, close the black window.\n" +
@@ -228,14 +240,14 @@ const I18N = {
       "[Good to know]\n" +
       "- Your question, the open document, the selected text and any notes Claude reads are sent to Anthropic.\n" +
       "- Claude can only read the folder you picked.\n" +
+      "- Notes from a Drive folder are copied to this PC for reading. The copy is deleted the next time start.bat runs.\n" +
       "- Keep the secret code private.\n" +
       "\n" +
       "[If it won't connect]\n" +
       "Check that the black window is open, the secret code is right, and local network access is allowed.",
-    "claude.folder": "Notes folder",
     "claude.chooseFolder": "Choose folder",
     "claude.choosingFolder": "Pick a folder in the window that opened. It may be behind the browser.",
-    "claude.error.no_folder": "Connected. Press Choose folder to pick the notes Claude may read.",
+    "claude.error.no_folder": "Connected. Pick the folder Claude may read in the list above.",
     "claude.error.folder_too_wide": "That folder is too wide. Pick a folder that only holds notes.",
     "claude.error.picker_open": "The folder window is already open.",
     "claude.error.picker_failed": "Couldn't choose the folder.",
@@ -465,6 +477,18 @@ const I18N = {
     "local.fallbackNotice":
       "이 브라우저는 실제 폴더 접근을 지원하지 않아서, 로컬 노트가 눈에 보이는 파일이 아니라 이 컴퓨터의 내부 캐시처럼 저장됩니다.",
     "claude.title": "Claude",
+    "claude.drive": "드라이브",
+    "claude.driveAll": "드라이브: AndysNote 전체",
+    "claude.driveSelected": "드라이브: 고른 폴더",
+    "claude.driveNeedsSignin": "드라이브: 먼저 로그인하세요",
+    "claude.pc": "PC",
+    "claude.pickPc": "PC 폴더 고르기...",
+    "claude.copying": "드라이브 글을 가져오는 중...",
+    "claude.error.not_found": "연결 프로그램이 예전 버전입니다. AndysNote 폴더를 최신으로 받은 뒤, 검은 창을 닫고 start.bat을 다시 켜 주세요.",
+    "claude.error.drive_signin": "먼저 앱에서 구글에 로그인해 주세요.",
+    "claude.error.drive_read": "드라이브 폴더를 읽지 못했습니다. 다시 하거나 다른 폴더를 골라 주세요.",
+    "claude.error.too_many_notes": "노트가 너무 많습니다. 더 작은 폴더를 골라 주세요.",
+    "claude.error.copy_failed": "PC에 노트 복사본을 만들지 못했습니다.",
     "claude.help": "사용법",
     "claude.helpButton": "사용법 보기",
     "claude.helpText":
@@ -476,7 +500,7 @@ const I18N = {
       "2. 검은 창에 나온 비밀 코드를 복사해 이 설정에 넣습니다.\n" +
       "3. AI 어시스턴트 모드를 켭니다.\n" +
       "4. 위쪽 Claude 버튼을 누릅니다. 브라우저가 로컬 네트워크 접근을 물으면 허용합니다.\n" +
-      "5. 폴더 선택을 눌러 Claude가 읽을 노트 폴더를 고릅니다.\n" +
+      "5. 패널 위쪽 목록에서 Claude가 읽을 드라이브 폴더나 PC 폴더를 고릅니다.\n" +
       "\n" +
       "[다음부터]\n" +
       "start.bat만 더블클릭하면 됩니다. 끄려면 검은 창을 닫습니다.\n" +
@@ -491,14 +515,14 @@ const I18N = {
       "[알아둘 점]\n" +
       "- 보낸 질문, 열린 글, 선택한 글, Claude가 읽은 노트는 Anthropic으로 전송됩니다.\n" +
       "- Claude는 고른 폴더의 글을 읽기만 합니다.\n" +
+      "- 드라이브 폴더를 고르면 읽기용 복사본이 PC에 생깁니다. 다음에 start.bat을 켤 때 지워집니다.\n" +
       "- 비밀 코드는 남에게 보여 주지 마세요.\n" +
       "\n" +
       "[연결이 안 될 때]\n" +
       "검은 창이 켜져 있는지, 비밀 코드가 맞는지, 로컬 네트워크 접근을 허용했는지 확인하세요.",
-    "claude.folder": "노트 폴더",
     "claude.chooseFolder": "폴더 선택",
     "claude.choosingFolder": "열린 창에서 폴더를 골라 주세요. 창이 크롬 뒤에 있을 수 있습니다.",
-    "claude.error.no_folder": "연결됨. 폴더 선택을 눌러 Claude가 읽을 노트 폴더를 골라 주세요.",
+    "claude.error.no_folder": "연결됨. 위 목록에서 Claude가 읽을 폴더를 골라 주세요.",
     "claude.error.folder_too_wide": "너무 넓은 폴더입니다. 노트만 있는 폴더를 골라 주세요.",
     "claude.error.picker_open": "폴더 선택 창이 이미 열려 있습니다.",
     "claude.error.picker_failed": "폴더를 고르지 못했습니다.",

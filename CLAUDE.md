@@ -290,3 +290,16 @@
 - 이유: 터미널에 명령을 매번 적지 않고 쓰기 위함.
 - 영향: `tools/claude-bridge/{bridge.py,start.bat}`(`--notes` 제거, `/folder` 추가),
   `js/claude/panel.js`, `js/i18n.js`, `index.html`, `README.md`.
+
+### 2026-12-03 — Claude가 드라이브 폴더를 읽게 하기
+- 결정: Claude 패널에서 드라이브 폴더를 고를 수 있게 한다. 앱이 그 폴더의 글을
+  연결 프로그램에 보내고, Claude는 PC의 읽기용 복사본을 읽는다.
+- 결정 사항:
+  - 구글 로그인 정보는 연결 프로그램에 보내지 않는다.
+  - 질문할 때마다 드라이브 목록을 새로 확인하고, 바뀐 글만 다시 받는다.
+  - 복사본은 `~/.andysnote/drive-copy`에 두고 연결 프로그램을 켤 때마다 지운다.
+    원본은 여전히 드라이브의 글이다.
+- 이유: 사용자의 노트가 구글 드라이브에 있어 PC 폴더로는 고를 수 없음.
+- 영향: 신규 `js/claude/drivenotes.js`. `tools/claude-bridge/bridge.py`(`/notes`,
+  `/note`), `js/claude/{panel,api}.js`, `js/settings.js`(`claude.driveFolder`),
+  `js/state.js`, `js/i18n.js`, `index.html`, `privacy.html`, `README.md`.

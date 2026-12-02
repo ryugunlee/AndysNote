@@ -14,7 +14,8 @@ const CLAUDE_DRAFT_PROMPT =
   "아래 주제로 새 노트의 초안을 Markdown으로 써라. 첫 줄은 '# 제목' 형식이고 그 아래는 본문이다. 다른 설명은 붙이지 마라.\n\n주제: ";
 const CLAUDE_KNOWN_ERRORS = [
   "offline", "token", "origin", "busy", "too_large",
-  "no_folder", "folder_too_wide", "picker_open", "picker_failed",
+  "no_folder", "folder_too_wide", "picker_open", "picker_failed", "not_found",
+  "drive_signin", "drive_read", "too_many_notes", "copy_failed",
 ];
 
 /* Computers only: phones and tablets never show or run any of this. */
@@ -59,7 +60,9 @@ function toggleClaudePanel() {
     return;
   }
   document.getElementById("claude-panel").classList.remove("hidden");
+  claudeRenderFolderSelect();
   claudeCheckConnection();
+  claudeLoadDriveFolders();
 }
 
 function closeClaudePanel() {
@@ -77,22 +80,69 @@ async function claudeCheckConnection() {
 }
 
 async function claudeShowFolder(res) {
-  const { folder } = await res.json();
-  document.getElementById("claude-status").textContent = folder
-    ? t("claude.folder") + ": " + folder + "\n" + t("claude.connected")
+  claudePcFolder = (await res.json()).folder;
+  claudeRenderFolderSelect();
+  const ready = getSetting("claude.driveFolder") || claudePcFolder;
+  document.getElementById("claude-status").textContent = ready
+    ? t("claude.connected")
     : t("claude.error.no_folder");
 }
 
-/* The bridge opens the folder window on this PC; the app never sends a path.
-   A different folder starts a new conversation. */
-async function claudeChooseFolder() {
+/* Drive folders come first; "pc" is the PC folder in use and "pick" opens the
+   bridge's own folder window (the app never sends a PC path). */
+function claudeRenderFolderSelect() {
+  const sel = document.getElementById("claude-folder");
+  const drive = getSetting("claude.driveFolder");
+  const addOption = (value, label) => {
+    const opt = document.createElement("option");
+    opt.value = value;
+    opt.textContent = label;
+    sel.appendChild(opt);
+  };
+  if (driveAccessToken) populateDriveFolderSelect(sel, "");
+  else sel.innerHTML = "";
+  for (const opt of sel.options) opt.textContent = t("claude.drive") + ": " + opt.textContent;
+  if (driveAccessToken) {
+    addOption(CLAUDE_DRIVE_ROOT, t("claude.driveAll"));
+    sel.prepend(sel.lastChild);
+  }
+  if (drive && ![...sel.options].some((opt) => opt.value === drive)) {
+    addOption(drive, t(driveAccessToken ? "claude.driveSelected" : "claude.driveNeedsSignin"));
+  }
+  if (claudePcFolder) addOption("pc", t("claude.pc") + ": " + claudePcFolder);
+  addOption("pick", t("claude.pickPc"));
+  if (!drive && !claudePcFolder) {
+    addOption("", t("claude.chooseFolder"));
+    sel.prepend(sel.lastChild);
+  }
+  sel.value = drive || (claudePcFolder ? "pc" : "");
+}
+
+/* Folders nobody has opened yet aren't in driveTree until it is fully loaded. */
+async function claudeLoadDriveFolders() {
+  if (!driveAccessToken || driveTreeFullyLoaded) return;
+  await loadEntireTree();
+  claudeRenderFolderSelect();
+}
+
+/* A different folder starts a new conversation. */
+async function claudeChooseFolder(value) {
   const status = document.getElementById("claude-status");
-  status.textContent = t("claude.choosingFolder");
   try {
-    const res = await claudeBridgeFetch("/folder", { method: "POST" });
-    await claudeShowFolder(res);
+    if (value === "pick") {
+      status.textContent = t("claude.choosingFolder");
+      const res = await claudeBridgeFetch("/folder", { method: "POST" });
+      const picked = await res.clone().json();
+      if (picked.chosen) setSetting("claude.driveFolder", "");
+      await claudeShowFolder(res);
+      if (picked.chosen) claudeResetChat();
+      return;
+    }
+    setSetting("claude.driveFolder", value === "pc" ? "" : value);
     claudeResetChat();
+    await claudeCheckConnection();
   } catch (e) {
+    claudeRenderFolderSelect();
     status.textContent = claudeErrorText(e);
   }
 }
@@ -225,12 +275,19 @@ async function claudeRun(shown, request, onDone) {
   claudeAbort = abort;
   claudeSetBusy(true);
   try {
+    const drive = getSetting("claude.driveFolder");
+    const driveFolder = drive
+      ? await claudeSyncDriveNotes(drive, abort.signal, (sent, total) => {
+          body.textContent = t("claude.copying") + " " + sent + "/" + total;
+        })
+      : null;
+    body.textContent = t("claude.thinking");
     const key = claudeDocKey();
     const text = editorGetText();
     const title = document.getElementById("doc-title").value;
     const snapshot = key && [key, title, text].join("\n");
     const prompt = claudeDocumentBlock(snapshot, title, text) + request;
-    const result = await claudeSend(prompt, claudeSessionId, abort.signal, (text) => {
+    const result = await claudeSend(prompt, claudeSessionId, driveFolder, abort.signal, (text) => {
       body.textContent = text || t("claude.thinking");
       claudeScrollToEnd();
     });

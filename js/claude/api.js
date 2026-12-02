@@ -25,13 +25,14 @@ async function claudeBridgeFetch(path, options = {}) {
   return res;
 }
 
-/* Sends one prompt. onText(fullTextSoFar) fires as the answer streams in.
+/* Sends one prompt. driveFolder is the synced Drive folder id, or null to use
+   the PC folder. onText(fullTextSoFar) fires as the answer streams in.
    Resolves to { text, sessionId }. Aborting the signal drops the connection,
    which makes the bridge stop Claude. */
-async function claudeSend(prompt, sessionId, signal, onText) {
+async function claudeSend(prompt, sessionId, driveFolder, signal, onText) {
   const res = await claudeBridgeFetch("/chat", {
     method: "POST",
-    body: JSON.stringify({ prompt, sessionId }),
+    body: JSON.stringify({ prompt, sessionId, driveFolder }),
     signal,
   });
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

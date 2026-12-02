@@ -13,7 +13,7 @@ https://ryugunlee.github.io/AndysNote/privacy.html 참고
 1. VSCode의 Claude Code 확장에 로그인한다.
 2. `tools/claude-bridge/start.bat`을 더블클릭한다. 연결 프로그램이 켜지고 사이트가 열린다.
 3. 앱의 설정 > AI 어시스턴트에서 켜고, 2번 창에 나온 비밀 코드를 넣는다. (처음 한 번)
-4. 위쪽 Claude 버튼을 누르고 "폴더 선택"으로 노트 폴더를 고른다. (처음 한 번)
+4. 위쪽 Claude 버튼을 누르고 위쪽 목록에서 드라이브 폴더나 PC 폴더를 고른다. (처음 한 번)
    브라우저가 로컬 네트워크 접근을 물으면 허용한다.
 
 끄려면 연결 프로그램 창을 닫는다. 다음부터는 2번만 하면 된다.

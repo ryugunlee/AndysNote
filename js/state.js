@@ -51,6 +51,7 @@ let driveNewerCandidates = []; // [{ path, name, text, driveModified }] found by
 
 /* ─── CLAUDE PANEL (js/claude/panel.js) ─── */
 let claudeSessionId = null; // Claude Code conversation id, or null for a new chat
+let claudePcFolder = null; // name of the PC folder the bridge is set to, or null
 let claudeAbort = null; // AbortController of the request in flight, or null
 let claudeSelection = null; // { start, end, text, docKey } last selection made inside the editor
 let claudeSentSnapshot = null; // document state Claude already has in this conversation
