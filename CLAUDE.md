@@ -279,3 +279,14 @@
 - 이유: 글 다듬기에 선택이 꼭 필요하고, 휴대폰 사용자에게는 영향이 없어야 함.
 - 영향: `js/editor/engine.js`, `js/settings.js`, `js/claude/panel.js`, `js/config.js`,
   `js/i18n.js`, `index.html`.
+
+### 2026-12-03 — 연결 프로그램: 더블클릭으로 켜고 폴더는 앱에서 고르기
+- 결정: `tools/claude-bridge/start.bat`을 더블클릭하면 연결 프로그램과 GitHub 사이트가
+  열린다. 노트 폴더는 연결한 뒤 앱의 "폴더 선택"으로 고르고, 다음에도 기억한다.
+- 결정 사항:
+  - 웹에서 폴더 주소를 보내지 않는다. 연결 프로그램이 PC에 선택 창을 띄운다.
+  - `ryugunlee.github.io`의 다른 사이트와 저장 공간을 함께 쓰는 위험을 알고,
+    GitHub 사이트에서의 연결 허용을 유지한다.
+- 이유: 터미널에 명령을 매번 적지 않고 쓰기 위함.
+- 영향: `tools/claude-bridge/{bridge.py,start.bat}`(`--notes` 제거, `/folder` 추가),
+  `js/claude/panel.js`, `js/i18n.js`, `index.html`, `README.md`.

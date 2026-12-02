@@ -12,7 +12,10 @@ const CLAUDE_EDIT_PROMPTS = {
 };
 const CLAUDE_DRAFT_PROMPT =
   "아래 주제로 새 노트의 초안을 Markdown으로 써라. 첫 줄은 '# 제목' 형식이고 그 아래는 본문이다. 다른 설명은 붙이지 마라.\n\n주제: ";
-const CLAUDE_KNOWN_ERRORS = ["offline", "token", "origin", "busy", "too_large"];
+const CLAUDE_KNOWN_ERRORS = [
+  "offline", "token", "origin", "busy", "too_large",
+  "no_folder", "folder_too_wide", "picker_open", "picker_failed",
+];
 
 /* Computers only: phones and tablets never show or run any of this. */
 function isClaudeDevice() {
@@ -55,8 +58,28 @@ async function claudeCheckConnection() {
   const status = document.getElementById("claude-status");
   status.textContent = t("claude.checking");
   try {
-    await claudeBridgeFetch("/health");
-    status.textContent = t("claude.connected");
+    await claudeShowFolder(await claudeBridgeFetch("/health"));
+  } catch (e) {
+    status.textContent = claudeErrorText(e);
+  }
+}
+
+async function claudeShowFolder(res) {
+  const { folder } = await res.json();
+  document.getElementById("claude-status").textContent = folder
+    ? t("claude.folder") + ": " + folder + "\n" + t("claude.connected")
+    : t("claude.error.no_folder");
+}
+
+/* The bridge opens the folder window on this PC; the app never sends a path.
+   A different folder starts a new conversation. */
+async function claudeChooseFolder() {
+  const status = document.getElementById("claude-status");
+  status.textContent = t("claude.choosingFolder");
+  try {
+    const res = await claudeBridgeFetch("/folder", { method: "POST" });
+    await claudeShowFolder(res);
+    claudeResetChat();
   } catch (e) {
     status.textContent = claudeErrorText(e);
   }
@@ -168,11 +191,15 @@ function claudeStop() {
 }
 
 function claudeNewChat() {
+  claudeResetChat();
+  claudeCheckConnection();
+}
+
+function claudeResetChat() {
   claudeStop();
   claudeSessionId = null;
   claudeSentSnapshot = null;
   document.getElementById("claude-messages").textContent = "";
-  claudeCheckConnection();
 }
 
 /* ─── Running one request ─── */
@@ -199,7 +226,6 @@ async function claudeRun(shown, request, onDone) {
     claudeSessionId = result.sessionId;
     if (snapshot) claudeSentSnapshot = snapshot;
     body.textContent = result.text;
-    document.getElementById("claude-status").textContent = t("claude.connected");
     if (onDone && result.text.trim()) onDone(result.text.trim(), box);
   } catch (e) {
     box.classList.add("error");

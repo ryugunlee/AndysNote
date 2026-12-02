@@ -2216,6 +2216,7 @@
         color: var(--text-dim);
         font-size: 12px;
         line-height: 1.5;
+        white-space: pre-line;
         border-bottom: 1px solid var(--border);
       }
       #claude-messages {
@@ -3523,6 +3524,7 @@
           <div class="claude-row">
             <span class="claude-title" data-i18n="claude.title">Claude</span>
             <button class="btn btn-ghost" onclick="claudeNewChat()" data-i18n="claude.newChat"></button>
+            <button class="btn btn-ghost" onclick="claudeChooseFolder()" data-i18n="claude.chooseFolder"></button>
             <button class="btn btn-ghost" onclick="closeClaudePanel()" data-i18n="claude.close"></button>
           </div>
           <div id="claude-status"></div>

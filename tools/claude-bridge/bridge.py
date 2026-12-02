@@ -1,13 +1,14 @@
 """AndysNote와 이 PC의 Claude Code를 이어 주는 연결 프로그램.
 
-실행: python bridge.py --notes "노트 폴더"
+실행: start.bat 더블클릭 (또는 python bridge.py)
+노트 폴더는 앱의 "폴더 선택"으로 고르고, 다음에 켤 때도 기억한다.
 
 안전 규칙
 - 127.0.0.1에서만 듣고, Host / Origin / 비밀 코드를 모두 확인한다.
 - Claude에게는 읽기 도구만 주고, 노트 폴더 밖은 자동으로 거절한다.
+- 노트 폴더는 이 PC에 뜨는 선택 창으로만 바뀐다. 웹에서 주소를 보내 바꿀 수 없다.
 - 글을 고치는 일은 여기서 하지 않는다. 앱에서 사용자가 "적용"을 눌러야 한다."""
 
-import argparse
 import hmac
 import json
 import os
@@ -25,6 +26,7 @@ PORT = 8765
 ALLOWED_ORIGINS = {"https://ryugunlee.github.io", "http://localhost:8000"}
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 TOKEN_FILE = Path.home() / ".andysnote" / "claude-bridge-token.txt"
+FOLDER_FILE = Path.home() / ".andysnote" / "claude-bridge-folder.txt"
 MAX_BODY_BYTES = 8 * 1024 * 1024
 HEARTBEAT_SECONDS = 1
 SESSION_ID = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -46,6 +48,39 @@ def load_token():
     token = secrets.token_urlsafe(24)
     TOKEN_FILE.write_text(token, encoding="utf-8")
     return token
+
+
+def folder_allowed(folder):
+    """드라이브 전체나 사용자 폴더 전체처럼 너무 넓은 곳은 막는다."""
+    return (
+        folder.is_dir()
+        and folder != Path(folder.anchor)
+        and not Path.home().is_relative_to(folder)
+    )
+
+
+def load_folder():
+    if not FOLDER_FILE.exists():
+        return None
+    text = FOLDER_FILE.read_text(encoding="utf-8").strip()
+    folder = Path(text).resolve() if text else None
+    return folder if folder and folder_allowed(folder) else None
+
+
+def pick_folder():
+    """윈도우 폴더 선택 창을 띄운다. 취소하면 None."""
+    script = (
+        "import tkinter as tk\n"
+        "from tkinter import filedialog\n"
+        "root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)\n"
+        "print(filedialog.askdirectory(parent=root, mustexist=True,"
+        " title='Claude가 읽을 노트 폴더'), end='')"
+    )
+    result = subprocess.run(
+        [sys.executable, "-I", "-X", "utf8", "-c", script],
+        stdout=subprocess.PIPE, encoding="utf-8", check=True,
+    )
+    return Path(result.stdout).resolve() if result.stdout else None
 
 
 def find_claude():
@@ -109,12 +144,13 @@ class BridgeServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
 
-    def __init__(self, address, notes, claude, token):
+    def __init__(self, address, claude, token):
         super().__init__(address, Handler)
-        self.notes = notes
+        self.notes = load_folder()
         self.claude = claude
         self.token = token
         self.run_lock = threading.Lock()
+        self.picker_lock = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -172,10 +208,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/health":
             self.reply(404, {"error": "not_found"})
             return
-        self.reply(200, {"ok": True})
+        self.reply_folder()
 
     def do_POST(self):
         if not self.authorized():
+            return
+        if self.path == "/folder":
+            self.choose_folder()
             return
         if self.path != "/chat":
             self.reply(404, {"error": "not_found"})
@@ -196,6 +235,9 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "bad_request"})
             return
 
+        if self.server.notes is None:
+            self.reply(409, {"error": "no_folder"})
+            return
         if not self.server.run_lock.acquire(timeout=5):
             self.reply(409, {"error": "busy"})
             return
@@ -205,6 +247,30 @@ class Handler(BaseHTTPRequestHandler):
             pass  # 브라우저가 연결을 끊음 ("중지" 포함)
         finally:
             self.server.run_lock.release()
+
+    def reply_folder(self):
+        notes = self.server.notes
+        self.reply(200, {"folder": notes.name if notes else None})
+
+    def choose_folder(self):
+        if not self.server.picker_lock.acquire(blocking=False):
+            self.reply(409, {"error": "picker_open"})
+            return
+        try:
+            folder = pick_folder()
+            if folder is None:
+                self.reply_folder()
+            elif not folder_allowed(folder):
+                self.reply(400, {"error": "folder_too_wide"})
+            else:
+                FOLDER_FILE.write_text(str(folder), encoding="utf-8")
+                self.server.notes = folder
+                print(f"노트 폴더: {folder}", flush=True)
+                self.reply_folder()
+        except (OSError, subprocess.CalledProcessError):
+            self.reply(500, {"error": "picker_failed"})
+        finally:
+            self.server.picker_lock.release()
 
     def emit(self, event):
         self.wfile.write(json.dumps(event, ensure_ascii=False).encode("utf-8") + b"\n")
@@ -279,25 +345,17 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="AndysNote - Claude Code 연결 프로그램")
-    parser.add_argument("--notes", required=True, help="Claude가 읽을 수 있는 노트 폴더")
-    notes = Path(parser.parse_args().notes).expanduser().resolve()
-
-    if not notes.is_dir():
-        sys.exit(f"노트 폴더를 찾을 수 없습니다: {notes}")
-    if notes == Path(notes.anchor) or Path.home().is_relative_to(notes):
-        sys.exit("드라이브 전체나 사용자 폴더 전체는 쓸 수 없습니다. 노트 폴더를 골라 주세요.")
     claude = find_claude()
     if not claude:
         sys.exit("Claude Code를 찾을 수 없습니다. VSCode의 Claude Code 확장을 설치해 주세요.")
 
     token = load_token()
     try:
-        server = BridgeServer(("127.0.0.1", PORT), notes, claude, token)
+        server = BridgeServer(("127.0.0.1", PORT), claude, token)
     except OSError:
         sys.exit(f"{PORT}번 포트를 쓸 수 없습니다. 연결 프로그램이 이미 켜져 있는지 확인해 주세요.")
-    print("연결 프로그램이 켜졌습니다. 끄려면 Ctrl+C를 누르세요.")
-    print(f"노트 폴더: {notes}")
+    print("연결 프로그램이 켜졌습니다. 끄려면 이 창을 닫으세요.")
+    print(f"노트 폴더: {server.notes or '아직 없음 - 앱의 폴더 선택을 눌러 주세요'}")
     print(f"비밀 코드: {token}", flush=True)
     try:
         server.serve_forever()
