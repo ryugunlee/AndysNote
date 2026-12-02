@@ -408,6 +408,12 @@ function settingsTabs() {
           fields: [
             { path: "claude.enabled", label: t("claude.settingsEnabled"), type: "bool" },
             { path: "claude.token", label: t("claude.settingsToken"), type: "secret" },
+            {
+              type: "button",
+              label: t("claude.help"),
+              buttonText: t("claude.helpButton"),
+              onClick: "openClaudeHelp",
+            },
           ],
         },
       ],

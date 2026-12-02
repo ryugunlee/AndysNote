@@ -34,6 +34,18 @@ function initClaudePanel() {
   refreshClaudeAvailability();
 }
 
+function openClaudeHelp() {
+  document.getElementById("claude-help-overlay").classList.add("open");
+}
+
+function closeClaudeHelp() {
+  document.getElementById("claude-help-overlay").classList.remove("open");
+}
+
+function closeClaudeHelpOutside(e) {
+  if (e.target === document.getElementById("claude-help-overlay")) closeClaudeHelp();
+}
+
 /* Shows or hides the topbar button to match the setting. */
 function refreshClaudeAvailability() {
   const on = isClaudeDevice() && getSetting("claude.enabled");

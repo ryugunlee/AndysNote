@@ -2244,6 +2244,22 @@
       .claude-message.error {
         color: var(--text-dim);
       }
+      .claude-help {
+        display: flex;
+        flex-direction: column;
+        width: min(520px, calc(100vw - 32px));
+        max-height: calc(100vh - 48px);
+      }
+      .claude-help-text {
+        padding-right: 12px;
+        scrollbar-width: thin;
+        scrollbar-color: var(--border2) transparent;
+        overflow-y: auto;
+        margin-bottom: 16px;
+        white-space: pre-line;
+        font-size: 14px;
+        line-height: 1.7;
+      }
       #claude-input {
         margin: 0 12px;
         min-height: 72px;
@@ -3648,6 +3664,17 @@
         <div class="lock-error" id="lock-error"></div>
         <button class="btn btn-accent lock-submit" onclick="submitLockPin()" data-i18n="lock.unlock">Unlock</button>
         <button class="lock-forgot" onclick="lockScreenForgotPin()" data-i18n="lock.forgot">Forgot your PIN?</button>
+      </div>
+    </div>
+
+    <!-- CLAUDE HELP (js/claude/panel.js) -->
+    <div class="modal-overlay" id="claude-help-overlay" onclick="closeClaudeHelpOutside(event)">
+      <div class="modal claude-help">
+        <h3 data-i18n="claude.help"></h3>
+        <div class="claude-help-text" data-i18n="claude.helpText"></div>
+        <div class="modal-actions">
+          <button class="btn btn-accent" onclick="closeClaudeHelp()" data-i18n="claude.close"></button>
+        </div>
       </div>
     </div>
 

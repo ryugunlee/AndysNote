@@ -202,6 +202,36 @@ const I18N = {
     "local.fallbackNotice":
       "Your browser doesn't support real folder access, so local notes are stored like internal cache files on this computer, not visible files.",
     "claude.title": "Claude",
+    "claude.help": "How to use",
+    "claude.helpButton": "Open",
+    "claude.helpText":
+      "[What you need]\n" +
+      "A computer, Python, the Claude Code extension for VSCode (signed in), and the AndysNote folder.\n" +
+      "\n" +
+      "[First time]\n" +
+      "1. Double-click tools/claude-bridge/start.bat in the AndysNote folder.\n" +
+      "2. Copy the secret code from the black window into this settings tab.\n" +
+      "3. Turn on AI assistant mode.\n" +
+      "4. Press Claude at the top. If the browser asks about local network access, allow it.\n" +
+      "5. Press Choose folder and pick the notes Claude may read.\n" +
+      "\n" +
+      "[After that]\n" +
+      "Just double-click start.bat. To turn it off, close the black window.\n" +
+      "\n" +
+      "[What you can do]\n" +
+      "- Chat: write in the box and press Send.\n" +
+      "- Edit: select text, then press Spelling or Polish. Nothing changes until you press Apply.\n" +
+      "- Continue: select text and press it. Apply adds the new text after your selection.\n" +
+      "- Summarize: select text and press it. Your text does not change.\n" +
+      "- New note draft: write a topic in the box and press it. Save as new note saves it.\n" +
+      "\n" +
+      "[Good to know]\n" +
+      "- Your question, the open document, the selected text and any notes Claude reads are sent to Anthropic.\n" +
+      "- Claude can only read the folder you picked.\n" +
+      "- Keep the secret code private.\n" +
+      "\n" +
+      "[If it won't connect]\n" +
+      "Check that the black window is open, the secret code is right, and local network access is allowed.",
     "claude.folder": "Notes folder",
     "claude.chooseFolder": "Choose folder",
     "claude.choosingFolder": "Pick a folder in the window that opened. It may be behind the browser.",
@@ -435,6 +465,36 @@ const I18N = {
     "local.fallbackNotice":
       "이 브라우저는 실제 폴더 접근을 지원하지 않아서, 로컬 노트가 눈에 보이는 파일이 아니라 이 컴퓨터의 내부 캐시처럼 저장됩니다.",
     "claude.title": "Claude",
+    "claude.help": "사용법",
+    "claude.helpButton": "사용법 보기",
+    "claude.helpText":
+      "[준비물]\n" +
+      "PC, Python, VSCode의 Claude Code 확장(로그인한 상태), AndysNote 폴더가 필요합니다.\n" +
+      "\n" +
+      "[처음 한 번]\n" +
+      "1. AndysNote 폴더의 tools/claude-bridge/start.bat을 더블클릭합니다.\n" +
+      "2. 검은 창에 나온 비밀 코드를 복사해 이 설정에 넣습니다.\n" +
+      "3. AI 어시스턴트 모드를 켭니다.\n" +
+      "4. 위쪽 Claude 버튼을 누릅니다. 브라우저가 로컬 네트워크 접근을 물으면 허용합니다.\n" +
+      "5. 폴더 선택을 눌러 Claude가 읽을 노트 폴더를 고릅니다.\n" +
+      "\n" +
+      "[다음부터]\n" +
+      "start.bat만 더블클릭하면 됩니다. 끄려면 검은 창을 닫습니다.\n" +
+      "\n" +
+      "[할 수 있는 일]\n" +
+      "- 대화: 아래 칸에 적고 보내기를 누릅니다.\n" +
+      "- 글 다듬기: 글을 선택하고 맞춤법이나 문장 다듬기를 누릅니다. 적용을 눌러야 글이 바뀝니다.\n" +
+      "- 이어쓰기: 글을 선택하고 누릅니다. 적용하면 선택한 글 뒤에 붙습니다.\n" +
+      "- 요약: 글을 선택하고 누릅니다. 글은 바뀌지 않습니다.\n" +
+      "- 새 노트 초안: 아래 칸에 주제를 적고 누릅니다. 새 노트로 저장을 누르면 저장됩니다.\n" +
+      "\n" +
+      "[알아둘 점]\n" +
+      "- 보낸 질문, 열린 글, 선택한 글, Claude가 읽은 노트는 Anthropic으로 전송됩니다.\n" +
+      "- Claude는 고른 폴더의 글을 읽기만 합니다.\n" +
+      "- 비밀 코드는 남에게 보여 주지 마세요.\n" +
+      "\n" +
+      "[연결이 안 될 때]\n" +
+      "검은 창이 켜져 있는지, 비밀 코드가 맞는지, 로컬 네트워크 접근을 허용했는지 확인하세요.",
     "claude.folder": "노트 폴더",
     "claude.chooseFolder": "폴더 선택",
     "claude.choosingFolder": "열린 창에서 폴더를 골라 주세요. 창이 크롬 뒤에 있을 수 있습니다.",

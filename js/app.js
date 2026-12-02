@@ -43,6 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
       closeSettings();
       closeSidebarMobile();
       closeClaudePanel();
+      closeClaudeHelp();
     }
   });
 
