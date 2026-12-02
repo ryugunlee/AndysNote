@@ -100,6 +100,7 @@ function buildStoredName(title, ext, date) {
 
 /* ─── CLAUDE BRIDGE (tools/claude-bridge/bridge.py, on this PC) ─── */
 var CLAUDE_BRIDGE_URL = "http://127.0.0.1:8765";
+var CLAUDE_DEVICE_QUERY = "(min-width: 769px) and (pointer: fine)"; // keep in sync with the CSS in index.html
 
 /* ─── LOCAL (browser) STORE CONFIG ─── */
 var LOCAL_DB_NAME = "andysnote-local";

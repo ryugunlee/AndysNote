@@ -14,7 +14,13 @@ const CLAUDE_DRAFT_PROMPT =
   "아래 주제로 새 노트의 초안을 Markdown으로 써라. 첫 줄은 '# 제목' 형식이고 그 아래는 본문이다. 다른 설명은 붙이지 마라.\n\n주제: ";
 const CLAUDE_KNOWN_ERRORS = ["offline", "token", "origin", "busy", "too_large"];
 
+/* Computers only: phones and tablets never show or run any of this. */
+function isClaudeDevice() {
+  return window.matchMedia(CLAUDE_DEVICE_QUERY).matches;
+}
+
 function initClaudePanel() {
+  if (!isClaudeDevice()) return;
   document.addEventListener("selectionchange", rememberClaudeSelection);
   document.getElementById("claude-input").addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -27,7 +33,7 @@ function initClaudePanel() {
 
 /* Shows or hides the topbar button to match the setting. */
 function refreshClaudeAvailability() {
-  const on = getSetting("claude.enabled");
+  const on = isClaudeDevice() && getSetting("claude.enabled");
   document.getElementById("btn-claude").classList.toggle("hidden", !on);
   if (!on) closeClaudePanel();
 }
@@ -71,6 +77,7 @@ function claudeDocKey() {
 /* Clicking into the panel clears the rich editor's selection, so the last
    one made inside the editor is kept. */
 function rememberClaudeSelection() {
+  if (!getSetting("claude.enabled")) return;
   const selection = editorGetSelection();
   if (selection) claudeSelection = { ...selection, docKey: claudeDocKey() };
 }

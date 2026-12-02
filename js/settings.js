@@ -399,9 +399,9 @@ function settingsTabs() {
       label: t("settings.tabCalendar"),
       groups: [], // nothing here yet
     },
-    {
+    isClaudeDevice() && {
       id: "claude",
-      label: t("claude.title"),
+      label: t("claude.settingsTab"),
       groups: [
         {
           title: t("claude.settingsGroup"),
@@ -412,7 +412,7 @@ function settingsTabs() {
         },
       ],
     },
-  ];
+  ].filter(Boolean);
 }
 
 function openSettings() {

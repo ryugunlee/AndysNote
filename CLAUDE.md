@@ -267,3 +267,15 @@
   `js/editor/engine.js`(`editorGetSelection`/`editorReplaceRange`), `js/local.js`
   (`createLocalNote` 본문 인자), `js/settings.js`(Claude 탭, `secret` 입력),
   `js/config.js`, `js/state.js`, `js/i18n.js`, `js/app.js`, `index.html`.
+
+### 2026-12-03 — 마우스 선택 수정, 휴대폰에는 AI 어시스턴트를 보이지 않음
+- 결정: `.md` 편집기에서 마우스로 글을 선택할 수 있게 고친다. 휴대폰과 태블릿의
+  화면은 바꾸지 않는다.
+- 결정 사항:
+  - AI 어시스턴트는 PC에서만 설정 탭과 버튼이 보이고, 기본으로 꺼져 있다
+    (`CLAUDE_DEVICE_QUERY`: 화면 769px 이상 + 마우스).
+  - 여러 줄을 선택해 지우거나 글자를 치면 `richApplyEdit`로 처리한다. 브라우저에
+    맡기면 화면과 저장되는 글이 달라질 수 있어서다. 이 보호는 휴대폰에도 적용된다.
+- 이유: 글 다듬기에 선택이 꼭 필요하고, 휴대폰 사용자에게는 영향이 없어야 함.
+- 영향: `js/editor/engine.js`, `js/settings.js`, `js/claude/panel.js`, `js/config.js`,
+  `js/i18n.js`, `index.html`.
