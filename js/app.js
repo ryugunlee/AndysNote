@@ -21,6 +21,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // 위의 editorOpen("")이 그걸 덮어쓰지 않도록 순서를 지킨다.
   initDriveAuth();
 
+  initClaudePanel();
+
   document.getElementById("doc-title").addEventListener("input", onTitleInput);
 
   document.addEventListener("keydown", (e) => {
@@ -40,6 +42,7 @@ document.addEventListener("DOMContentLoaded", () => {
       closeModal();
       closeSettings();
       closeSidebarMobile();
+      closeClaudePanel();
     }
   });
 

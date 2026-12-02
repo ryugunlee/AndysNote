@@ -98,6 +98,9 @@ function buildStoredName(title, ext, date) {
   return sanitizeFileTitle(title) + formatCreatedSuffix(date) + ext;
 }
 
+/* ─── CLAUDE BRIDGE (tools/claude-bridge/bridge.py, on this PC) ─── */
+var CLAUDE_BRIDGE_URL = "http://127.0.0.1:8765";
+
 /* ─── LOCAL (browser) STORE CONFIG ─── */
 var LOCAL_DB_NAME = "andysnote-local";
 var LOCAL_STORE = "notes";

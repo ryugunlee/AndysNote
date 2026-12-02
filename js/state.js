@@ -49,6 +49,12 @@ let bulkSyncInProgress = false; // guards against double-clicking push/pull
 let driveNewerChecked = false; // startup "Drive is newer than the local folder" check runs once per session
 let driveNewerCandidates = []; // [{ path, name, text, driveModified }] found by that check, pulled on demand
 
+/* ─── CLAUDE PANEL (js/claude/panel.js) ─── */
+let claudeSessionId = null; // Claude Code conversation id, or null for a new chat
+let claudeAbort = null; // AbortController of the request in flight, or null
+let claudeSelection = null; // { start, end, text, docKey } last selection made inside the editor
+let claudeSentSnapshot = null; // document state Claude already has in this conversation
+
 /* ─── DRIVE CACHE (IndexedDB performance layer) ─── */
 let driveCacheDbPromise = null; // cached IndexedDB connection for the Drive cache
 let driveTreeFullyLoaded = false; // true once every Drive subtree has been loaded

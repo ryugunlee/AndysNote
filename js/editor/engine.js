@@ -118,6 +118,46 @@ function editorSetText(text) {
   updateWordCount();
 }
 
+/* Current non-empty selection inside the editor as { start, end, text }, or
+   null. Offsets are into the text without the plain mode's indent spaces. */
+function editorGetSelection() {
+  if (richMode) {
+    const sel = window.getSelection();
+    if (!sel.rangeCount || !_richEl.contains(sel.anchorNode) || !_richEl.contains(sel.focusNode)) return null;
+    const { start, end } = richGetSelectionOffsets();
+    if (start === null || end === null || start === end) return null;
+    return { start, end, text: markdownText.slice(start, end) };
+  }
+  if (!_plainEl || document.activeElement !== _plainEl) return null;
+  const start = plainRawText(_plainEl.value.slice(0, _plainEl.selectionStart)).length;
+  const end = plainRawText(_plainEl.value.slice(0, _plainEl.selectionEnd)).length;
+  if (start === end) return null;
+  return { start, end, text: plainRawText(_plainEl.value).slice(start, end) };
+}
+
+/* Replaces [start, end) with text as one undoable edit, but only if that range
+   still holds exactly `expected`. Returns whether it was applied. */
+function editorReplaceRange(start, end, expected, text) {
+  const el = richMode ? _richEl : _plainEl;
+  if (!el || !el.offsetParent || richPreviewMode) return false; // hidden or read-only
+  const current = richMode ? markdownText : plainRawText(el.value);
+  if (current.slice(start, end) !== expected) return false;
+  el.focus();
+  if (richMode) {
+    richApplyEdit(start, end, text);
+    return true;
+  }
+  const indent = indentModeActive();
+  const toView = (pos) => (indent ? applyIndentText(current.slice(0, pos)).length : pos);
+  el.setSelectionRange(toView(start), toView(end));
+  // execCommand keeps the textarea's native Ctrl+Z and fires `input`.
+  return document.execCommand("insertText", false, indent ? text.replace(/\n/g, "\n ") : text);
+}
+
+function plainRawText(value) {
+  return indentModeActive() ? stripIndentText(value) : value;
+}
+
 function editorSyncFromView() {
   if (richMode || !_plainEl) return;
   const raw = _plainEl.value || "";

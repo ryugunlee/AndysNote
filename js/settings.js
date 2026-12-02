@@ -142,6 +142,10 @@ function defaultSettings() {
       pinEnabled: false, // require a 4-digit PIN to enter a Google-signed-in session — see js/lock.js
       pinHash: "", // SHA-256 hex digest of the PIN; never the plaintext PIN itself
     },
+    claude: {
+      enabled: false, // show the Claude panel button (desktop only)
+      token: "", // secret code printed by tools/claude-bridge/bridge.py
+    },
   };
 }
 
@@ -209,6 +213,7 @@ function setSetting(path, value) {
   applySettings();
   if (path === "ui.indentMode") editorRefreshIndentDisplay();
   if (path === "ui.language") refreshUiLanguage();
+  if (path === "claude.enabled") refreshClaudeAvailability();
   if (path === "behavior.defaultStorage") plannerSwitchBackend();
 
   // Disabling autosave/sync must take effect immediately: cancel any save
@@ -394,6 +399,19 @@ function settingsTabs() {
       label: t("settings.tabCalendar"),
       groups: [], // nothing here yet
     },
+    {
+      id: "claude",
+      label: t("claude.title"),
+      groups: [
+        {
+          title: t("claude.settingsGroup"),
+          fields: [
+            { path: "claude.enabled", label: t("claude.settingsEnabled"), type: "bool" },
+            { path: "claude.token", label: t("claude.settingsToken"), type: "secret" },
+          ],
+        },
+      ],
+    },
   ];
 }
 
@@ -517,6 +535,13 @@ function renderSettingsGroups(groups) {
         // Logic + presentation both live in js/lock.js — this is a security
         // feature, not a plain settings field (see onTogglePinLock).
         control = renderPinLockControl(val);
+      } else if (field.type === "secret") {
+        control =
+          '<input type="password" class="settings-select" autocomplete="off" value="' +
+          escapeHtml(val) +
+          "\" onchange=\"setSetting('" +
+          field.path +
+          "', this.value.trim())\">";
       } else if (field.type === "button") {
         control =
           '<button type="button" class="btn btn-accent" onclick="' +

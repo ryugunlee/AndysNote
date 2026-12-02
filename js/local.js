@@ -156,20 +156,20 @@ async function initLocalNotesIdb() {
 
 /* Created from the shared create modal (js/modal.js: createItem), like Drive
    docs — the parent folder is opened so the new item is visible. */
-async function createLocalNote(parentId = null, ext = ".txt", title) {
+async function createLocalNote(parentId = null, ext = ".txt", title, body = "") {
   if (parentId) localExpandedFolders.add(parentId);
-  if (localFsSupported && localFsConnected) return createLocalNoteFs(parentId, ext, title);
-  return createLocalNoteIdb(parentId, ext, title);
+  if (localFsSupported && localFsConnected) return createLocalNoteFs(parentId, ext, title, body);
+  return createLocalNoteIdb(parentId, ext, title, body);
 }
 
-async function createLocalNoteIdb(parentId, ext, title) {
+async function createLocalNoteIdb(parentId, ext, title, body) {
   const now = new Date().toISOString();
   const note = {
     id: genLocalId(),
     type: "note",
     parentId: parentId,
     title: title || t("editor.titlePlaceholder"),
-    body: "",
+    body,
     createdTime: now,
     modifiedTime: now,
     ext,
