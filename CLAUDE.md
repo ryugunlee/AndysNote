@@ -251,3 +251,19 @@
   `js/editor.js`(내보내기를 `exportCurrentDoc`으로 옮겨 드라이브 문서도 지원),
   `js/calendar.js`(로컬 폴더 필터), `index.html`(local-first CSS, 알림 UI, 로컬
   헤더 버튼 정리). 휴대폰(폴더 접근 불가)은 기존처럼 브라우저 저장소 폴백을 쓴다.
+
+### 2026-12-03 — Claude 패널: PC의 Claude Code를 연결해 쓰기
+- 결정: 앤디스노트 안에 Claude 패널을 만들고, 이 PC의 Claude Code에 연결한다.
+  브라우저는 `tools/claude-bridge/bridge.py`(127.0.0.1 전용)를 거쳐 대화한다.
+- 결정 사항:
+  - PC만 지원하고 휴대폰(768px 이하)에서는 숨긴다. 휴대폰 방법(원격 연결/API)은
+    PC용을 써 본 뒤 정한다.
+  - Claude에게는 노트 폴더 읽기만 허용한다. 글은 사용자가 "적용" 또는 "새 노트로
+    저장"을 눌러야 바뀐다.
+  - 본인 구독으로 혼자 쓰는 용도다. 다른 사람에게 제공하려면 약관을 다시 확인한다.
+  - 소설 전용 기능(인물표, 장 관리 등)은 다음 단계에서 정한다.
+- 이유: 장편 소설 쓰기와 글 개선에 Claude를 쓰기 위함.
+- 영향: 신규 `tools/claude-bridge/bridge.py`, `js/claude/{api,panel}.js`.
+  `js/editor/engine.js`(`editorGetSelection`/`editorReplaceRange`), `js/local.js`
+  (`createLocalNote` 본문 인자), `js/settings.js`(Claude 탭, `secret` 입력),
+  `js/config.js`, `js/state.js`, `js/i18n.js`, `js/app.js`, `index.html`.
