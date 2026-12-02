@@ -145,6 +145,7 @@ function driveFolderContextMenu(e, node, nameEl) {
       danger: true,
       onClick: () => confirmAndDeleteNode("drive", node.id),
     },
+    ...claudeFolderMenuItems("drive", node.id, node.name),
   ]);
 }
 
@@ -176,6 +177,7 @@ function driveRootContextMenu(e) {
   showContextMenu(e.clientX, e.clientY, [
     { label: t("sidebar.newDocument"), onClick: () => openModal(null, "doc") },
     { label: t("sidebar.newFolder"), onClick: () => openModal(null, "folder") },
+    ...claudeFolderMenuItems("drive", "", ""),
   ]);
 }
 
@@ -196,6 +198,7 @@ function localFolderContextMenu(e, node, nameEl) {
       danger: true,
       onClick: () => confirmAndDeleteNode("local", node.id),
     },
+    ...claudeFolderMenuItems("local", localNodePath(node), node.title),
   ]);
 }
 
@@ -221,5 +224,6 @@ function localRootContextMenu(e) {
   showContextMenu(e.clientX, e.clientY, [
     { label: t("sidebar.newDocument"), onClick: () => openLocalModal(null, "doc") },
     { label: t("sidebar.newFolder"), onClick: () => openLocalModal(null, "folder") },
+    ...claudeFolderMenuItems("local", "", ""),
   ]);
 }

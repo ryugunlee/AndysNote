@@ -1,13 +1,12 @@
 """AndysNote와 이 PC의 Claude Code를 이어 주는 연결 프로그램.
 
 실행: start.bat 더블클릭 (또는 python bridge.py)
-노트 폴더는 앱의 "폴더 선택"으로 고르고, 다음에 켤 때도 기억한다.
+노트 폴더는 앱의 왼쪽 목록에서 폴더를 우클릭해 고른다.
 
 안전 규칙
 - 127.0.0.1에서만 듣고, Host / Origin / 비밀 코드를 모두 확인한다.
-- Claude에게는 읽기 도구만 주고, 노트 폴더 밖은 자동으로 거절한다.
-- PC 노트 폴더는 이 PC에 뜨는 선택 창으로만 바뀐다. 웹에서 주소를 보내 바꿀 수 없다.
-- 드라이브 노트는 앱이 보낸 글을 COPY_DIR에 읽기용으로 복사해 쓴다. 켤 때마다 지운다.
+- 앱이 보낸 글을 COPY_DIR에 읽기용으로 복사해 쓴다. 켤 때마다 지운다.
+- Claude에게는 읽기 도구만 주고, COPY_DIR 밖은 자동으로 거절한다.
 - 글을 고치는 일은 여기서 하지 않는다. 앱에서 사용자가 "적용"을 눌러야 한다."""
 
 import hashlib
@@ -25,11 +24,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PORT = 8765
+PROTOCOL = 3  # 앱의 CLAUDE_BRIDGE_PROTOCOL과 같아야 한다
 ALLOWED_ORIGINS = {"https://ryugunlee.github.io", "http://localhost:8000"}
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 TOKEN_FILE = Path.home() / ".andysnote" / "claude-bridge-token.txt"
-FOLDER_FILE = Path.home() / ".andysnote" / "claude-bridge-folder.txt"
-COPY_DIR = Path.home() / ".andysnote" / "drive-copy"
+COPY_DIR = Path.home() / ".andysnote" / "notes-copy"
+OLD_FILES = ("claude-bridge-folder.txt", "drive-copy")  # 예전 버전이 남긴 것
 MAX_NOTES = 5000
 MAX_PATH_CHARS = 120
 MAX_BODY_BYTES = 8 * 1024 * 1024
@@ -55,42 +55,18 @@ def load_token():
     return token
 
 
-def folder_allowed(folder):
-    """드라이브 전체나 사용자 폴더 전체처럼 너무 넓은 곳은 막는다."""
-    return (
-        folder.is_dir()
-        and folder != Path(folder.anchor)
-        and not Path.home().is_relative_to(folder)
-    )
-
-
-def load_folder():
-    if not FOLDER_FILE.exists():
-        return None
-    text = FOLDER_FILE.read_text(encoding="utf-8").strip()
-    folder = Path(text).resolve() if text else None
-    return folder if folder and folder_allowed(folder) else None
-
-
-def pick_folder():
-    """윈도우 폴더 선택 창을 띄운다. 취소하면 None."""
-    script = (
-        "import tkinter as tk\n"
-        "from tkinter import filedialog\n"
-        "root = tk.Tk(); root.withdraw(); root.attributes('-topmost', True)\n"
-        "print(filedialog.askdirectory(parent=root, mustexist=True,"
-        " title='Claude가 읽을 노트 폴더'), end='')"
-    )
-    result = subprocess.run(
-        [sys.executable, "-I", "-X", "utf8", "-c", script],
-        stdout=subprocess.PIPE, encoding="utf-8", check=True,
-    )
-    return Path(result.stdout).resolve() if result.stdout else None
-
-
 def clear_copy():
     if COPY_DIR.exists():
         shutil.rmtree(COPY_DIR)
+
+
+def remove_old_files():
+    for name in OLD_FILES:
+        path = TOKEN_FILE.parent / name
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
 
 
 def copy_path(note_id, path):
@@ -174,14 +150,12 @@ class BridgeServer(ThreadingHTTPServer):
 
     def __init__(self, address, claude, token):
         super().__init__(address, Handler)
-        self.notes = load_folder()
-        self.drive_folder = None  # 지금 COPY_DIR에 있는 드라이브 폴더 id
-        self.drive_files = {}  # 노트 id -> {"path", "version", "saved"}
+        self.folder = None  # 지금 COPY_DIR에 있는 폴더
+        self.files = {}  # 노트 id -> {"path", "version", "saved"}
         self.copy_lock = threading.Lock()
         self.claude = claude
         self.token = token
         self.run_lock = threading.Lock()
-        self.picker_lock = threading.Lock()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -239,13 +213,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != "/health":
             self.reply(404, {"error": "not_found"})
             return
-        self.reply_folder()
+        self.reply(200, {"protocol": PROTOCOL})
 
     def do_POST(self):
         if not self.authorized():
             return
         routes = {
-            "/folder": self.choose_folder,
             "/notes": self.sync_notes,
             "/note": self.save_note,
             "/chat": self.chat,
@@ -276,8 +249,8 @@ class Handler(BaseHTTPRequestHandler):
         if body is None:
             return
         try:
-            folder_id = body["folderId"]
-            if not isinstance(folder_id, str) or not folder_id:
+            folder = body["folder"]
+            if not isinstance(folder, str) or not folder:
                 raise ValueError
             files = body["files"]
             if len(files) > MAX_NOTES:
@@ -295,18 +268,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             with self.server.copy_lock:
-                if folder_id != self.server.drive_folder:
+                if folder != self.server.folder:
                     clear_copy()
-                    self.server.drive_files = {}
-                    self.server.drive_folder = folder_id
+                    self.server.files = {}
+                    self.server.folder = folder
                 COPY_DIR.mkdir(parents=True, exist_ok=True)
-                for note_id, old in self.server.drive_files.items():
+                for note_id, old in self.server.files.items():
                     new = wanted.get(note_id)
                     if new and old["saved"] and (old["path"], old["version"]) == (new["path"], new["version"]):
                         new["saved"] = True
                     else:
                         old["path"].unlink(missing_ok=True)
-                self.server.drive_files = wanted
+                self.server.files = wanted
                 missing = [note_id for note_id, file in wanted.items() if not file["saved"]]
             self.reply(200, {"missing": missing})
         except OSError:
@@ -320,8 +293,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             with self.server.copy_lock:
-                file = self.server.drive_files.get(body["id"])
-                if body["folderId"] != self.server.drive_folder or file is None:
+                file = self.server.files.get(body["id"])
+                if body["folder"] != self.server.folder or file is None:
                     raise ValueError
                 data = body["text"].encode("utf-8")
                 file["path"].parent.mkdir(parents=True, exist_ok=True)
@@ -339,7 +312,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             prompt = body["prompt"]
-            drive_folder = body.get("driveFolder")
+            folder = body["folder"]
             session_id = body.get("sessionId")
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError
@@ -349,55 +322,27 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "bad_request"})
             return
 
-        if drive_folder is not None and drive_folder != self.server.drive_folder:
-            self.reply(409, {"error": "drive_read"})
-            return
-        folder = self.server.notes if drive_folder is None else COPY_DIR
-        if folder is None:
-            self.reply(409, {"error": "no_folder"})
+        if not folder or folder != self.server.folder:
+            self.reply(409, {"error": "folder_read"})
             return
         if not self.server.run_lock.acquire(timeout=5):
             self.reply(409, {"error": "busy"})
             return
         try:
-            self.stream_claude(folder, prompt, session_id)
+            self.stream_claude(prompt, session_id)
         except OSError:
             pass  # 브라우저가 연결을 끊음 ("중지" 포함)
         finally:
             self.server.run_lock.release()
 
-    def reply_folder(self, chosen=False):
-        notes = self.server.notes
-        self.reply(200, {"folder": notes.name if notes else None, "chosen": chosen})
-
-    def choose_folder(self):
-        if not self.server.picker_lock.acquire(blocking=False):
-            self.reply(409, {"error": "picker_open"})
-            return
-        try:
-            folder = pick_folder()
-            if folder is None:
-                self.reply_folder()
-            elif not folder_allowed(folder):
-                self.reply(400, {"error": "folder_too_wide"})
-            else:
-                FOLDER_FILE.write_text(str(folder), encoding="utf-8")
-                self.server.notes = folder
-                print(f"PC 노트 폴더: {folder}", flush=True)
-                self.reply_folder(chosen=True)
-        except (OSError, subprocess.CalledProcessError):
-            self.reply(500, {"error": "picker_failed"})
-        finally:
-            self.server.picker_lock.release()
-
     def emit(self, event):
         self.wfile.write(json.dumps(event, ensure_ascii=False).encode("utf-8") + b"\n")
         self.wfile.flush()
 
-    def stream_claude(self, folder, prompt, session_id):
+    def stream_claude(self, prompt, session_id):
         process = subprocess.Popen(
             claude_command(self.server.claude, session_id),
-            cwd=folder,
+            cwd=COPY_DIR,
             env=claude_env(),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -473,8 +418,8 @@ def main():
     except OSError:
         sys.exit(f"{PORT}번 포트를 쓸 수 없습니다. 연결 프로그램이 이미 켜져 있는지 확인해 주세요.")
     clear_copy()
+    remove_old_files()
     print("연결 프로그램이 켜졌습니다. 끄려면 이 창을 닫으세요.")
-    print(f"PC 노트 폴더: {server.notes or '없음'}")
     print(f"비밀 코드: {token}", flush=True)
     try:
         server.serve_forever()

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AndysNote</title>
-    <link rel="manifest" href="./manifest.json?v=202612031" />
+    <link rel="manifest" href="./manifest.json?v=202612032" />
     <meta name="theme-color" content="#1c1c1c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
@@ -12,7 +12,7 @@
       content="black-translucent"
     />
     <meta name="apple-mobile-web-app-title" content="AndysNote" />
-    <link rel="apple-touch-icon" href="./icon-192.svg?v=202612031" />
+    <link rel="apple-touch-icon" href="./icon-192.svg?v=202612032" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -25,9 +25,9 @@
     />
     <link
       rel="stylesheet"
-      href="fonts/nanum-handwriting/nanum-handwriting.css?v=202612031"
+      href="fonts/nanum-handwriting/nanum-handwriting.css?v=202612032"
     />
-    <link rel="stylesheet" href="fonts/lang-slot-fallback.css?v=202612031" />
+    <link rel="stylesheet" href="fonts/lang-slot-fallback.css?v=202612032" />
     <style>
       *,
       *::before,
@@ -2220,6 +2220,8 @@
         border-bottom: 1px solid var(--border);
       }
       #claude-messages {
+        scrollbar-width: thin;
+        scrollbar-color: var(--border2) transparent;
         flex: 1;
         overflow-y: auto;
         padding: 12px;
@@ -2233,6 +2235,17 @@
       .claude-message-text {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
+      }
+      .claude-message .md-block {
+        min-height: 1.6em;
+      }
+      .claude-message .md-heading .md-heading {
+        font-size: 1.15em;
+      }
+      .claude-code {
+        font-family: monospace;
+        background: var(--surface2);
+        padding: 0 6px;
       }
       .claude-message .btn {
         margin-top: 8px;
@@ -2259,15 +2272,6 @@
         white-space: pre-line;
         font-size: 14px;
         line-height: 1.7;
-      }
-      #claude-folder {
-        margin: 0 12px 10px;
-        padding: 6px 8px;
-        background: var(--surface2);
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        color: var(--text);
-        font: inherit;
       }
       #claude-input {
         margin: 0 12px;
@@ -3551,7 +3555,6 @@
             <button class="btn btn-ghost" onclick="claudeNewChat()" data-i18n="claude.newChat"></button>
             <button class="btn btn-ghost" onclick="closeClaudePanel()" data-i18n="claude.close"></button>
           </div>
-          <select id="claude-folder" data-i18n-title="claude.chooseFolder" onchange="claudeChooseFolder(this.value)"></select>
           <div id="claude-status"></div>
           <div id="claude-messages"></div>
           <div class="claude-row">
@@ -3692,32 +3695,32 @@
          @media print rules above -->
     <div id="print-area"></div>
 
-    <script src="js/config.js?v=202612031"></script>
-    <script src="js/state.js?v=202612031"></script>
-    <script src="js/i18n.js?v=202612031"></script>
-    <script src="js/settings.js?v=202612031"></script>
-    <script src="js/ui.js?v=202612031"></script>
-    <script src="js/cache.js?v=202612031"></script>
-    <script src="js/drive.js?v=202612031"></script>
-    <script src="js/auth.js?v=202612031"></script>
-    <script src="js/lock.js?v=202612031"></script>
-    <script src="js/sidebar.js?v=202612031"></script>
-    <script src="js/markdown.js?v=202612031"></script>
-    <script src="js/editor/parser.js?v=202612031"></script>
-    <script src="js/editor/renderer.js?v=202612031"></script>
-    <script src="js/editor/cursor.js?v=202612031"></script>
-    <script src="js/editor/engine.js?v=202612031"></script>
-    <script src="js/editor.js?v=202612031"></script>
-    <script src="js/local.js?v=202612031"></script>
-    <script src="js/sync.js?v=202612031"></script>
-    <script src="js/modal.js?v=202612031"></script>
-    <script src="js/contextmenu.js?v=202612031"></script>
-    <script src="js/calendar.js?v=202612031"></script>
-    <script src="js/planner.js?v=202612031"></script>
-    <script src="js/claude/api.js?v=202612031"></script>
-    <script src="js/claude/drivenotes.js?v=202612031"></script>
-    <script src="js/claude/panel.js?v=202612031"></script>
+    <script src="js/config.js?v=202612032"></script>
+    <script src="js/state.js?v=202612032"></script>
+    <script src="js/i18n.js?v=202612032"></script>
+    <script src="js/settings.js?v=202612032"></script>
+    <script src="js/ui.js?v=202612032"></script>
+    <script src="js/cache.js?v=202612032"></script>
+    <script src="js/drive.js?v=202612032"></script>
+    <script src="js/auth.js?v=202612032"></script>
+    <script src="js/lock.js?v=202612032"></script>
+    <script src="js/sidebar.js?v=202612032"></script>
+    <script src="js/markdown.js?v=202612032"></script>
+    <script src="js/editor/parser.js?v=202612032"></script>
+    <script src="js/editor/renderer.js?v=202612032"></script>
+    <script src="js/editor/cursor.js?v=202612032"></script>
+    <script src="js/editor/engine.js?v=202612032"></script>
+    <script src="js/editor.js?v=202612032"></script>
+    <script src="js/local.js?v=202612032"></script>
+    <script src="js/sync.js?v=202612032"></script>
+    <script src="js/modal.js?v=202612032"></script>
+    <script src="js/contextmenu.js?v=202612032"></script>
+    <script src="js/calendar.js?v=202612032"></script>
+    <script src="js/planner.js?v=202612032"></script>
+    <script src="js/claude/api.js?v=202612032"></script>
+    <script src="js/claude/notes.js?v=202612032"></script>
+    <script src="js/claude/panel.js?v=202612032"></script>
 
-    <script src="js/app.js?v=202612031"></script>
+    <script src="js/app.js?v=202612032"></script>
   </body>
 </html>

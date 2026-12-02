@@ -144,7 +144,7 @@ function defaultSettings() {
     },
     claude: {
       enabled: false, // show the Claude panel button (desktop only)
-      driveFolder: "", // Drive folder Claude may read (id or "root"); "" = the PC folder picked in the bridge
+      folder: null, // notes folder Claude may read, see js/claude/notes.js
       token: "", // secret code printed by tools/claude-bridge/bridge.py
     },
   };

@@ -1,8 +1,8 @@
 /* ─── CLAUDE PANEL ──────────────────────────────────────────────────────────
    The side-panel UI. Claude never edits anything by itself: an answer only
    reaches a document through the Apply / Save as new note buttons here, which
-   go through the editor's and storage's own functions. Answers are always
-   rendered with textContent, never as HTML. */
+   go through the editor's and storage's own functions. Answers are drawn by
+   the editor's renderLine, which only makes text nodes — never HTML. */
 
 const CLAUDE_EDIT_PROMPTS = {
   spelling: "선택한 글의 맞춤법과 띄어쓰기만 고쳐라. 고친 글만 출력하고 설명이나 따옴표를 붙이지 마라.",
@@ -14,8 +14,8 @@ const CLAUDE_DRAFT_PROMPT =
   "아래 주제로 새 노트의 초안을 Markdown으로 써라. 첫 줄은 '# 제목' 형식이고 그 아래는 본문이다. 다른 설명은 붙이지 마라.\n\n주제: ";
 const CLAUDE_KNOWN_ERRORS = [
   "offline", "token", "origin", "busy", "too_large",
-  "no_folder", "folder_too_wide", "picker_open", "picker_failed", "not_found",
-  "drive_signin", "drive_read", "too_many_notes", "copy_failed",
+  "no_folder", "not_found", "folder_read", "drive_signin", "local_disconnected",
+  "too_many_notes", "copy_failed",
 ];
 
 /* Computers only: phones and tablets never show or run any of this. */
@@ -60,9 +60,7 @@ function toggleClaudePanel() {
     return;
   }
   document.getElementById("claude-panel").classList.remove("hidden");
-  claudeRenderFolderSelect();
   claudeCheckConnection();
-  claudeLoadDriveFolders();
 }
 
 function closeClaudePanel() {
@@ -73,78 +71,39 @@ async function claudeCheckConnection() {
   const status = document.getElementById("claude-status");
   status.textContent = t("claude.checking");
   try {
-    await claudeShowFolder(await claudeBridgeFetch("/health"));
+    const { protocol } = await (await claudeBridgeFetch("/health")).json();
+    if (protocol !== CLAUDE_BRIDGE_PROTOCOL) throw new Error("not_found");
+    const folder = getSetting("claude.folder");
+    status.textContent = folder
+      ? t("claude.folder") + ": " + folder.label + "\n" + t("claude.connected")
+      : t("claude.error.no_folder");
   } catch (e) {
     status.textContent = claudeErrorText(e);
   }
 }
 
-async function claudeShowFolder(res) {
-  claudePcFolder = (await res.json()).folder;
-  claudeRenderFolderSelect();
-  const ready = getSetting("claude.driveFolder") || claudePcFolder;
-  document.getElementById("claude-status").textContent = ready
-    ? t("claude.connected")
-    : t("claude.error.no_folder");
-}
-
-/* Drive folders come first; "pc" is the PC folder in use and "pick" opens the
-   bridge's own folder window (the app never sends a PC path). */
-function claudeRenderFolderSelect() {
-  const sel = document.getElementById("claude-folder");
-  const drive = getSetting("claude.driveFolder");
-  const addOption = (value, label) => {
-    const opt = document.createElement("option");
-    opt.value = value;
-    opt.textContent = label;
-    sel.appendChild(opt);
-  };
-  if (driveAccessToken) populateDriveFolderSelect(sel, "");
-  else sel.innerHTML = "";
-  for (const opt of sel.options) opt.textContent = t("claude.drive") + ": " + opt.textContent;
-  if (driveAccessToken) {
-    addOption(CLAUDE_DRIVE_ROOT, t("claude.driveAll"));
-    sel.prepend(sel.lastChild);
-  }
-  if (drive && ![...sel.options].some((opt) => opt.value === drive)) {
-    addOption(drive, t(driveAccessToken ? "claude.driveSelected" : "claude.driveNeedsSignin"));
-  }
-  if (claudePcFolder) addOption("pc", t("claude.pc") + ": " + claudePcFolder);
-  addOption("pick", t("claude.pickPc"));
-  if (!drive && !claudePcFolder) {
-    addOption("", t("claude.chooseFolder"));
-    sel.prepend(sel.lastChild);
-  }
-  sel.value = drive || (claudePcFolder ? "pc" : "");
-}
-
-/* Folders nobody has opened yet aren't in driveTree until it is fully loaded. */
-async function claudeLoadDriveFolders() {
-  if (!driveAccessToken || driveTreeFullyLoaded) return;
-  await loadEntireTree();
-  claudeRenderFolderSelect();
+/* Extra items for a folder's right-click menu (js/contextmenu.js). Empty
+   unless the assistant is on, so phones keep their menus unchanged. */
+function claudeFolderMenuItems(source, id, name) {
+  if (!isClaudeDevice() || !getSetting("claude.enabled")) return [];
+  const current = getSetting("claude.folder");
+  const chosen = current && current.source === source && current.id === id;
+  const label = t("claude." + source) + (name ? ": " + name : "");
+  return [
+    null,
+    {
+      label: (chosen ? "✓ " : "") + t("claude.useFolder"),
+      onClick: () => claudeUseFolder({ source, id, label }),
+    },
+  ];
 }
 
 /* A different folder starts a new conversation. */
-async function claudeChooseFolder(value) {
-  const status = document.getElementById("claude-status");
-  try {
-    if (value === "pick") {
-      status.textContent = t("claude.choosingFolder");
-      const res = await claudeBridgeFetch("/folder", { method: "POST" });
-      const picked = await res.clone().json();
-      if (picked.chosen) setSetting("claude.driveFolder", "");
-      await claudeShowFolder(res);
-      if (picked.chosen) claudeResetChat();
-      return;
-    }
-    setSetting("claude.driveFolder", value === "pc" ? "" : value);
-    claudeResetChat();
-    await claudeCheckConnection();
-  } catch (e) {
-    claudeRenderFolderSelect();
-    status.textContent = claudeErrorText(e);
-  }
+function claudeUseFolder(folder) {
+  setSetting("claude.folder", folder);
+  claudeResetChat();
+  document.getElementById("claude-panel").classList.remove("hidden");
+  claudeCheckConnection();
 }
 
 function claudeErrorText(e) {
@@ -275,26 +234,26 @@ async function claudeRun(shown, request, onDone) {
   claudeAbort = abort;
   claudeSetBusy(true);
   try {
-    const drive = getSetting("claude.driveFolder");
-    const driveFolder = drive
-      ? await claudeSyncDriveNotes(drive, abort.signal, (sent, total) => {
-          body.textContent = t("claude.copying") + " " + sent + "/" + total;
-        })
-      : null;
+    const chosen = getSetting("claude.folder");
+    if (!chosen) throw new Error("no_folder");
+    const folder = await claudeSyncNotes(chosen, abort.signal, (sent, total) => {
+      body.textContent = t("claude.copying") + " " + sent + "/" + total;
+    });
     body.textContent = t("claude.thinking");
     const key = claudeDocKey();
     const text = editorGetText();
     const title = document.getElementById("doc-title").value;
     const snapshot = key && [key, title, text].join("\n");
     const prompt = claudeDocumentBlock(snapshot, title, text) + request;
-    const result = await claudeSend(prompt, claudeSessionId, driveFolder, abort.signal, (text) => {
-      body.textContent = text || t("claude.thinking");
+    const result = await claudeSend(prompt, claudeSessionId, folder, abort.signal, (text) => {
+      if (text) claudeRenderAnswer(body, text);
+      else body.textContent = t("claude.thinking");
       claudeScrollToEnd();
     });
     if (abort.signal.aborted) throw new DOMException("", "AbortError");
     claudeSessionId = result.sessionId;
     if (snapshot) claudeSentSnapshot = snapshot;
-    body.textContent = result.text;
+    claudeRenderAnswer(body, result.text);
     if (onDone && result.text.trim()) onDone(result.text.trim(), box);
   } catch (e) {
     box.classList.add("error");
@@ -326,6 +285,24 @@ function claudeAddMessage(kind, text) {
   document.getElementById("claude-messages").appendChild(box);
   claudeScrollToEnd();
   return box;
+}
+
+/* Shows Markdown the way the editor does; lines inside a code fence stay raw. */
+function claudeRenderAnswer(body, text) {
+  body.textContent = "";
+  let inCode = false;
+  for (const line of text.split("\n")) {
+    const isFence = line.startsWith("```");
+    if (inCode && !isFence) {
+      const raw = document.createElement("div");
+      raw.className = "md-block claude-code";
+      raw.textContent = line || " ";
+      body.appendChild(raw);
+      continue;
+    }
+    if (isFence) inCode = !inCode;
+    body.appendChild(renderLine(line, false).frag);
+  }
 }
 
 /* onClick returns true when done; the button then can't be used twice. */

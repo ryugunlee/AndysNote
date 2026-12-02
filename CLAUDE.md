@@ -303,3 +303,18 @@
 - 영향: 신규 `js/claude/drivenotes.js`. `tools/claude-bridge/bridge.py`(`/notes`,
   `/note`), `js/claude/{panel,api}.js`, `js/settings.js`(`claude.driveFolder`),
   `js/state.js`, `js/i18n.js`, `index.html`, `privacy.html`, `README.md`.
+
+### 2026-12-03 — Claude가 읽을 폴더는 왼쪽 목록에서 우클릭으로 고르기
+- 결정: 패널의 폴더 목록과 윈도우 폴더 선택 창을 없앤다. 왼쪽 드라이브·로컬 목록에서
+  폴더를 우클릭해 "Claude가 읽을 폴더로 선택"을 누른다. 빈 곳을 우클릭하면 전체를
+  고른다. 위의 "더블클릭으로 켜고 폴더는 앱에서 고르기"와 "드라이브 폴더를 읽게
+  하기"의 폴더 고르는 방법을 대신한다.
+- 결정 사항:
+  - 로컬 폴더도 드라이브처럼 앱이 글을 보내고, Claude는 PC의 복사본
+    (`~/.andysnote/notes-copy`)만 읽는다.
+  - Claude의 답은 편집기의 `renderLine`으로 서식을 표시한다. HTML로 넣지 않는다.
+    "적용"할 때는 Markdown 원문을 그대로 쓴다.
+- 이유: 폴더를 고르는 방법을 앱의 기존 우클릭 메뉴와 맞추기 위함.
+- 영향: `js/claude/{notes,panel,api}.js`(`drivenotes.js`는 `notes.js`로 바뀜),
+  `js/contextmenu.js`, `js/settings.js`(`claude.folder`), `js/config.js`, `js/state.js`,
+  `js/i18n.js`, `index.html`, `tools/claude-bridge/bridge.py`, `README.md`, `privacy.html`.
