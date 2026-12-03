@@ -9,6 +9,8 @@ let calViewMode = "month"; // "month" | "day" — "day" drills into a single dat
 let calSelectedDay = null; // { year, month, day } when calViewMode === "day"
 let calScopeFolderId = null; // Drive folder ID to limit the calendar to, or null for everything
 let driveSaveTimer = null;
+let docEdited = false; // true when the open doc differs from its last save, even with autosave off
+let openTabs = []; // [{ mode, id, node, scroll, draft }] — see js/tabs.js
 let driveDirty = false; // true when the open Drive doc has unsaved edits
 
 /* ─── OAUTH ─── */

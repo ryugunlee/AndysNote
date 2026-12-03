@@ -188,6 +188,7 @@ async function deleteDriveNode(node) {
     currentFileId = null;
     showEmptyState();
   }
+  removeTabs((tab) => tab.mode === "drive" && driveNodeContains(node, tab.id));
   renderSidebar(currentSearchValue());
 }
 
@@ -488,6 +489,7 @@ function saveDoc() {
 
 function scheduleDriveSave() {
   if (!driveAccessToken || !currentFileId) return;
+  docEdited = true;
   if (!getSetting("behavior.autoSave") || !getSetting("behavior.driveSync"))
     return;
   driveDirty = true;
@@ -529,7 +531,7 @@ async function saveToDriveNow() {
       node.size = text.length;
     }
     cachePutDoc(savedId, text, stamp);
-    driveDirty = false;
+    if (isOpenDocSavedAs(savedId, [newTitle], text)) driveDirty = docEdited = false;
     setSyncStatus("saved", t("sync.saved") + " \u00b7 " + formatTime(new Date()));
   } catch (e) {
     console.error("saveToDriveNow error", e);

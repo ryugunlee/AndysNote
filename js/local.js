@@ -214,6 +214,7 @@ async function deleteLocalNoteIdb(id) {
   }
   await localDbDelete(id);
   localNotes = localNotes.filter((n) => n.id !== id);
+  removeTabs((tab) => tab.mode === "local" && tab.id === id);
   if (currentFileId === id) {
     showEmptyState();
   }
@@ -253,16 +254,18 @@ async function moveLocalNodeIdb(id, newParentId) {
 }
 
 /* ─── OPEN LOCAL NOTE ─── */
-async function openLocalNote(id) {
+async function openLocalNote(id, newTab = false) {
   await flushDriveSave();
   await flushLocalSave();
+  const note = localNotes.find((n) => n.id === id);
+  if (!note) return;
+  tabsLeaveCurrent();
+  tabsEnter("local", id, newTab);
   storageMode = "local";
   currentFileId = id;
   driveDirty = false;
   localDirty = false;
-
-  const note = localNotes.find((n) => n.id === id);
-  if (!note) return;
+  docEdited = false;
 
   document.getElementById("empty-state").classList.add("hidden");
   document.getElementById("writing-panel").classList.remove("hidden");
@@ -301,18 +304,24 @@ async function openLocalNote(id) {
     // Real-FS bodies are loaded lazily — only read the file when opened.
     body = await note.handle.getFile().then((f) => f.text()).catch(() => "");
     note.body = body;
+    if (currentFileId !== id) return; // another note was opened meanwhile
   }
-  editorOpen(body || "", { rich: richMarkdown, toolbar: richMarkdown });
-  setSyncStatus("saved", t("sync.opened") + " · " + formatTime(new Date()));
+  const editorOpts = { rich: richMarkdown, toolbar: richMarkdown };
+  if (!tabsRestoreDraft(editorOpts)) {
+    editorOpen(body || "", editorOpts);
+    setSyncStatus("saved", t("sync.opened") + " · " + formatTime(new Date()));
+  }
 
   renderLocalNotes(currentSearchValue());
   updateWordCount();
   autoResize(document.getElementById("doc-title"));
+  tabsRestoreScroll();
 }
 
 /* ─── SAVE ─── */
 function scheduleLocalSave() {
   if (storageMode !== "local" || !currentFileId) return;
+  docEdited = true;
   if (!getSetting("behavior.autoSave")) return;
   localDirty = true;
   if (localSaveTimer) clearTimeout(localSaveTimer);
@@ -349,7 +358,7 @@ async function saveLocalNowIdb() {
   const newBody = editorGetText();
 
   if (note.title === newTitle && note.body === newBody) {
-    localDirty = false;
+    localDirty = docEdited = false;
     setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
     return;
   }
@@ -359,7 +368,7 @@ async function saveLocalNowIdb() {
   note.modifiedTime = new Date().toISOString();
 
   await localDbPut(note);
-  localDirty = false;
+  if (isOpenDocSavedAs(note.id, [newTitle], newBody)) localDirty = docEdited = false;
   renderLocalNotes(currentSearchValue());
   setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
 }
@@ -412,6 +421,7 @@ function localSubtreeMatches(node, q) {
 }
 
 function renderLocalNotes(filter = "") {
+  renderTabs(); // a rename shows in the tab too
   const list = document.getElementById("local-list");
   if (!list) return;
 
@@ -727,6 +737,10 @@ async function changeLocalFolder() {
     return;
   }
 
+  if (openTabs.some((tab) => tab.mode === "local" && tab.draft)) {
+    setSyncStatus("error", t("local.changeUnsaved"));
+    return;
+  }
   const noteOpen = storageMode === "local" && currentFileId;
   if (noteOpen && localFsConnected) {
     await flushLocalSave();
@@ -744,6 +758,7 @@ async function changeLocalFolder() {
   }
   plannerResetDataCaches();
   if (noteOpen) showEmptyState();
+  removeTabs((tab) => tab.mode === "local");
   clearTimeout(localSaveTimer);
   localSaveTimer = null;
   localDirty = false;
@@ -973,6 +988,7 @@ async function deleteLocalNoteFs(id) {
     }
   }
   localNotes = localNotes.filter((n) => !idsToRemove.has(n.id));
+  removeTabs((tab) => tab.mode === "local" && idsToRemove.has(tab.id));
   if (idsToRemove.has(currentFileId)) {
     currentFileId = null;
     showEmptyState();
@@ -1105,7 +1121,7 @@ async function saveLocalNowFs() {
   const titleChanged = note.title !== newTitle;
 
   if (!titleChanged && note.body === newBody) {
-    localDirty = false;
+    localDirty = docEdited = false;
     setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
     return;
   }
@@ -1120,7 +1136,7 @@ async function saveLocalNowFs() {
   note.body = newBody;
   note.modifiedTime = new Date().toISOString();
 
-  localDirty = false;
+  if (isOpenDocSavedAs(note.id, [newTitle, note.title], newBody)) localDirty = docEdited = false;
   renderLocalNotes(currentSearchValue());
   setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
 }

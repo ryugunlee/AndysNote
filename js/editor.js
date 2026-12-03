@@ -16,14 +16,17 @@
    saveDoc()        →  unchanged (delegates to drive.js/local.js) */
 
 /* ─── OPEN DOC ─── */
-async function openDoc(node) {
+async function openDoc(node, newTab = false) {
   if (!driveAccessToken) return;
   await flushDriveSave();
   await flushLocalSave();
+  tabsLeaveCurrent();
+  tabsEnter("drive", node.id, newTab, node);
   storageMode = "drive";
   currentFileId = node.id;
   driveDirty = false;
   localDirty = false;
+  docEdited = false;
 
   document.getElementById("empty-state").classList.add("hidden");
   document.getElementById("writing-panel").classList.remove("hidden");
@@ -60,6 +63,13 @@ async function openDoc(node) {
   const richMarkdown = /\.md$/i.test(node.name);
   const editorOpts = { rich: richMarkdown, toolbar: richMarkdown };
 
+  if (tabsRestoreDraft(editorOpts)) {
+    autoResize(document.getElementById("doc-title"));
+    tabsRestoreScroll();
+    renderTabs();
+    return;
+  }
+
   editorOpen("", editorOpts);
   setSyncStatus("saving", t("sync.opening"));
 
@@ -79,6 +89,7 @@ async function openDoc(node) {
   if (cachedText !== null) {
     editorOpen(cachedText, editorOpts);
     paintedText = cachedText;
+    tabsRestoreScroll();
     painted = true;
     setSyncStatus("saved", t("sync.opened") + " \u00b7 " + formatTime(new Date()));
   }
@@ -96,9 +107,11 @@ async function openDoc(node) {
     const unedited = !painted || editorGetText() === paintedText;
     if (unedited && text !== editorGetText()) {
       editorOpen(text, editorOpts);
+      if (!painted) tabsRestoreScroll();
     }
     setSyncStatus("saved", t("sync.opened") + " \u00b7 " + formatTime(new Date()));
   } catch (e) {
+    if (currentFileId !== node.id) return;
     console.error("openDoc error", e);
     if (!painted)
       setSyncStatus("error", t("sync.openFailed") + " \u00b7 " + formatTime(new Date()), true);
@@ -136,6 +149,14 @@ function onTitleInput() {
   updateMeta();
   if (storageMode === "local" && currentFileId) scheduleLocalSave();
   else if (storageMode === "drive" && currentFileId) scheduleDriveSave();
+  renderTabs();
+}
+
+/* Whether the open doc is still exactly what a finished save wrote. False if
+   the user switched notes or kept typing while the save was running. */
+function isOpenDocSavedAs(id, titles, text) {
+  const title = document.getElementById("doc-title").value.trim() || t("editor.titlePlaceholder");
+  return currentFileId === id && titles.includes(title) && editorGetText() === text;
 }
 
 /* ─── PRINT ───
@@ -311,6 +332,8 @@ function showEmptyState() {
   document.getElementById("empty-state").classList.remove("hidden");
   document.getElementById("writing-panel").classList.add("hidden");
   currentFileId = null;
+  docEdited = false;
+  renderTabs();
 }
 
 /* ─── CREATED-DATE CHIP (editable, shared by openDoc/openLocalNote) ───────

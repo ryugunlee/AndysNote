@@ -1,5 +1,6 @@
 /* ─── SIDEBAR ─── */
 function renderSidebar(filter = "") {
+  renderTabs(); // a rename shows in the tab too
   const list = document.getElementById("folder-list");
   list.innerHTML = "";
   const q = filter.trim().toLowerCase();

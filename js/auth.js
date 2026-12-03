@@ -257,6 +257,7 @@ async function handleSignoutClick() {
     currentFileId = null;
     showEmptyState();
   }
+  removeTabs((tab) => tab.mode === "drive");
   renderSidebar();
   }
 

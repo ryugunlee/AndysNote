@@ -153,6 +153,8 @@ function driveFileContextMenu(e, node, nameEl) {
   e.preventDefault();
   e.stopPropagation();
   showContextMenu(e.clientX, e.clientY, [
+    { label: t("sidebar.menuOpenTab"), onClick: () => openDoc(node, true) },
+    null,
     {
       label: t("sidebar.menuRename"),
       onClick: () =>
@@ -206,6 +208,8 @@ function localFileContextMenu(e, node, nameEl) {
   e.preventDefault();
   e.stopPropagation();
   showContextMenu(e.clientX, e.clientY, [
+    { label: t("sidebar.menuOpenTab"), onClick: () => openLocalNote(node.id, true) },
+    null,
     {
       label: t("sidebar.menuRename"),
       onClick: () => beginInlineRename(nameEl, node.title, (val) => renameLocalNote(node.id, val)),
