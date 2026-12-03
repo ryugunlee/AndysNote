@@ -144,6 +144,8 @@ function defaultSettings() {
       pinHash: "", // SHA-256 hex digest of the PIN; never the plaintext PIN itself
     },
     claude: {
+      model: "", // "opus" | "sonnet" | "haiku" | "fable"; "" = Claude Code's default
+      effort: "", // "low" | "medium" | "high" | "xhigh" | "max"; "" = the model's default
       enabled: false, // show the Claude panel button (desktop only)
       folder: null, // notes folder Claude may read, see js/claude/notes.js
       token: "", // secret code printed by tools/claude-bridge/bridge.py
@@ -216,6 +218,7 @@ function setSetting(path, value) {
   if (path === "ui.indentMode") editorRefreshIndentDisplay();
   if (path === "ui.language") refreshUiLanguage();
   if (path === "claude.enabled") refreshClaudeAvailability();
+  if (path === "claude.model" || path === "claude.effort") claudeCheckConnection();
   if (path === "behavior.defaultStorage") plannerSwitchBackend();
 
   // Disabling autosave/sync must take effect immediately: cancel any save
@@ -428,6 +431,24 @@ function settingsTabs() {
           fields: [
             { path: "claude.enabled", label: t("claude.settingsEnabled"), type: "bool" },
             { path: "claude.token", label: t("claude.settingsToken"), type: "secret" },
+            {
+              path: "claude.model",
+              label: t("claude.model"),
+              type: "select",
+              options: ["", "opus", "sonnet", "haiku", "fable"].map((value) => ({
+                value,
+                label: t("claude.model." + (value || "default")),
+              })),
+            },
+            {
+              path: "claude.effort",
+              label: t("claude.effort"),
+              type: "select",
+              options: ["", "low", "medium", "high", "xhigh", "max"].map((value) => ({
+                value,
+                label: t("claude.effort." + (value || "default")),
+              })),
+            },
             {
               type: "button",
               label: t("claude.help"),

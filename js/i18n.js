@@ -212,6 +212,19 @@ const I18N = {
     "local.fallbackNotice":
       "Your browser doesn't support real folder access, so local notes are stored like internal cache files on this computer, not visible files.",
     "claude.title": "Claude",
+    "claude.model": "Model",
+    "claude.model.default": "Default",
+    "claude.model.opus": "Opus (careful, uses more)",
+    "claude.model.sonnet": "Sonnet (balanced)",
+    "claude.model.haiku": "Haiku (fast, uses little)",
+    "claude.model.fable": "Fable (may need usage credits)",
+    "claude.effort": "Effort",
+    "claude.effort.default": "Default",
+    "claude.effort.low": "Low",
+    "claude.effort.medium": "Medium",
+    "claude.effort.high": "High",
+    "claude.effort.xhigh": "Very high",
+    "claude.effort.max": "Maximum",
     "claude.folder": "Reading",
     "claude.useFolder": "Let Claude read this folder",
     "claude.drive": "Drive",
@@ -246,6 +259,9 @@ const I18N = {
       "- Continue: select text and press it. Apply adds the new text after your selection.\n" +
       "- Summarize: select text and press it. Your text does not change.\n" +
       "- New note draft: write a topic in the box and press it. Save as new note saves it.\n" +
+      "\n" +
+      "[Model and effort]\n" +
+      "Set them in this tab. Higher effort thinks longer and uses more of your plan. Changes apply from the next message.\n" +
       "\n" +
       "[Good to know]\n" +
       "- Your question, the open document, the selected text and any notes Claude reads are sent to Anthropic.\n" +
@@ -491,6 +507,19 @@ const I18N = {
     "local.fallbackNotice":
       "이 브라우저는 실제 폴더 접근을 지원하지 않아서, 로컬 노트가 눈에 보이는 파일이 아니라 이 컴퓨터의 내부 캐시처럼 저장됩니다.",
     "claude.title": "Claude",
+    "claude.model": "모델",
+    "claude.model.default": "기본값",
+    "claude.model.opus": "Opus (꼼꼼함, 사용량 많음)",
+    "claude.model.sonnet": "Sonnet (균형)",
+    "claude.model.haiku": "Haiku (빠름, 사용량 적음)",
+    "claude.model.fable": "Fable (사용 크레딧이 필요할 수 있음)",
+    "claude.effort": "노력",
+    "claude.effort.default": "기본값",
+    "claude.effort.low": "낮음",
+    "claude.effort.medium": "보통",
+    "claude.effort.high": "높음",
+    "claude.effort.xhigh": "매우 높음",
+    "claude.effort.max": "최대",
     "claude.folder": "읽는 폴더",
     "claude.useFolder": "Claude가 읽을 폴더로 선택",
     "claude.drive": "드라이브",
@@ -525,6 +554,9 @@ const I18N = {
       "- 이어쓰기: 글을 선택하고 누릅니다. 적용하면 선택한 글 뒤에 붙습니다.\n" +
       "- 요약: 글을 선택하고 누릅니다. 글은 바뀌지 않습니다.\n" +
       "- 새 노트 초안: 아래 칸에 주제를 적고 누릅니다. 새 노트로 저장을 누르면 저장됩니다.\n" +
+      "\n" +
+      "[모델과 노력]\n" +
+      "이 설정에서 고릅니다. 노력이 높을수록 더 오래 생각하고 사용량을 더 씁니다. 다음 질문부터 바뀝니다.\n" +
       "\n" +
       "[알아둘 점]\n" +
       "- 보낸 질문, 열린 글, 선택한 글, Claude가 읽은 노트는 Anthropic으로 전송됩니다.\n" +

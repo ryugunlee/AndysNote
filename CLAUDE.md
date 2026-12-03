@@ -329,3 +329,11 @@
 - 이유: 대량 동기화 뒤 두 목록이 똑같아 보기 어려움. 연결한 폴더를 바꿀 방법이 없었음.
 - 영향: `js/settings.js`, `js/local.js`(`changeLocalFolder`), `js/claude/panel.js`,
   `js/i18n.js`, `index.html`.
+
+### 2026-12-03 — Claude 모델과 노력 고르기
+- 결정: 설정 > AI 어시스턴트에서 모델(기본값/Opus/Sonnet/Haiku/Fable)과 노력(기본값과
+  5단계)을 고른다. 다음 질문부터 적용되고 대화는 이어진다.
+- 이유: 작업에 따라 품질과 구독 사용량을 조절하기 위함.
+- 영향: `js/settings.js`(`claude.model`, `claude.effort`), `js/claude/{api,panel}.js`,
+  `js/config.js`, `js/i18n.js`, `index.html`, `tools/claude-bridge/bridge.py`
+  (정해진 값만 받음, 버전 4 — 연결 프로그램을 다시 켜야 함).

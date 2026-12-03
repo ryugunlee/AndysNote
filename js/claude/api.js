@@ -31,7 +31,13 @@ async function claudeBridgeFetch(path, options = {}) {
 async function claudeSend(prompt, sessionId, folder, signal, onText) {
   const res = await claudeBridgeFetch("/chat", {
     method: "POST",
-    body: JSON.stringify({ prompt, sessionId, folder }),
+    body: JSON.stringify({
+      prompt,
+      sessionId,
+      folder,
+      model: getSetting("claude.model"),
+      effort: getSetting("claude.effort"),
+    }),
     signal,
   });
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();

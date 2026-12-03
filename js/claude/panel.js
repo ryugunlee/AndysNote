@@ -74,9 +74,13 @@ async function claudeCheckConnection() {
     const { protocol } = await (await claudeBridgeFetch("/health")).json();
     if (protocol !== CLAUDE_BRIDGE_PROTOCOL) throw new Error("not_found");
     const folder = getSetting("claude.folder");
-    status.textContent = folder
-      ? t("claude.folder") + ": " + folder.label + "\n" + t("claude.connected")
-      : t("claude.error.no_folder");
+    const choice = (name) => t(`claude.${name}.${getSetting("claude." + name) || "default"}`);
+    const model = `${t("claude.model")}: ${choice("model")} / ${t("claude.effort")}: ${choice("effort")}\n`;
+    status.textContent =
+      model +
+      (folder
+        ? t("claude.folder") + ": " + folder.label + "\n" + t("claude.connected")
+        : t("claude.error.no_folder"));
   } catch (e) {
     status.textContent = claudeErrorText(e);
   }

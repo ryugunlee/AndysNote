@@ -24,13 +24,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 PORT = 8765
-PROTOCOL = 3  # 앱의 CLAUDE_BRIDGE_PROTOCOL과 같아야 한다
+PROTOCOL = 4  # 앱의 CLAUDE_BRIDGE_PROTOCOL과 같아야 한다
 ALLOWED_ORIGINS = {"https://ryugunlee.github.io", "http://localhost:8000"}
 ALLOWED_HOSTS = {f"127.0.0.1:{PORT}", f"localhost:{PORT}"}
 TOKEN_FILE = Path.home() / ".andysnote" / "claude-bridge-token.txt"
 COPY_DIR = Path.home() / ".andysnote" / "notes-copy"
 OLD_FILES = ("claude-bridge-folder.txt", "drive-copy")  # 예전 버전이 남긴 것
 MAX_NOTES = 5000
+MODELS = {"opus", "sonnet", "haiku", "fable"}
+EFFORTS = {"low", "medium", "high", "xhigh", "max"}
 MAX_PATH_CHARS = 120
 MAX_BODY_BYTES = 8 * 1024 * 1024
 HEARTBEAT_SECONDS = 1
@@ -102,7 +104,7 @@ def find_claude():
     return str(newest) if newest else None
 
 
-def claude_command(claude, session_id):
+def claude_command(claude, session_id, model, effort):
     command = [
         claude, "-p",
         "--output-format", "stream-json", "--verbose", "--include-partial-messages",
@@ -113,6 +115,10 @@ def claude_command(claude, session_id):
         "--disable-slash-commands",
         "--system-prompt", SYSTEM_PROMPT,
     ]
+    if model:
+        command += ["--model", model]
+    if effort:
+        command += ["--effort", effort]
     if session_id:
         command += ["--resume", session_id]
     return command
@@ -314,9 +320,13 @@ class Handler(BaseHTTPRequestHandler):
             prompt = body["prompt"]
             folder = body["folder"]
             session_id = body.get("sessionId")
+            model = body.get("model") or None
+            effort = body.get("effort") or None
             if not isinstance(prompt, str) or not prompt.strip():
                 raise ValueError
             if session_id is not None and not SESSION_ID.fullmatch(session_id):
+                raise ValueError
+            if model not in MODELS | {None} or effort not in EFFORTS | {None}:
                 raise ValueError
         except (ValueError, KeyError, TypeError):
             self.reply(400, {"error": "bad_request"})
@@ -329,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(409, {"error": "busy"})
             return
         try:
-            self.stream_claude(prompt, session_id)
+            self.stream_claude(prompt, session_id, model, effort)
         except OSError:
             pass  # 브라우저가 연결을 끊음 ("중지" 포함)
         finally:
@@ -339,9 +349,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(event, ensure_ascii=False).encode("utf-8") + b"\n")
         self.wfile.flush()
 
-    def stream_claude(self, prompt, session_id):
+    def stream_claude(self, prompt, session_id, model, effort):
         process = subprocess.Popen(
-            claude_command(self.server.claude, session_id),
+            claude_command(self.server.claude, session_id, model, effort),
             cwd=COPY_DIR,
             env=claude_env(),
             stdin=subprocess.PIPE,
