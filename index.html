@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AndysNote</title>
-    <link rel="manifest" href="./manifest.json?v=202612036" />
+    <link rel="manifest" href="./manifest.json?v=202612037" />
     <meta name="theme-color" content="#1c1c1c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
@@ -12,7 +12,7 @@
       content="black-translucent"
     />
     <meta name="apple-mobile-web-app-title" content="AndysNote" />
-    <link rel="apple-touch-icon" href="./icon-192.svg?v=202612036" />
+    <link rel="apple-touch-icon" href="./icon-192.svg?v=202612037" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -25,9 +25,9 @@
     />
     <link
       rel="stylesheet"
-      href="fonts/nanum-handwriting/nanum-handwriting.css?v=202612036"
+      href="fonts/nanum-handwriting/nanum-handwriting.css?v=202612037"
     />
-    <link rel="stylesheet" href="fonts/lang-slot-fallback.css?v=202612036" />
+    <link rel="stylesheet" href="fonts/lang-slot-fallback.css?v=202612037" />
     <style>
       *,
       *::before,
@@ -1072,6 +1072,35 @@
         margin-left: auto;
         font-size: 11px;
         color: var(--text-muted);
+      }
+
+      /* One-way bulk sync, shown only while one note list is hidden. */
+      .toolbar-sync {
+        display: none;
+        margin-left: auto;
+        flex-shrink: 0;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid var(--border2);
+        border-radius: 4px;
+        background: transparent;
+        color: var(--text-dim);
+        font-family: var(--font-ui);
+        font-size: 11px;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .toolbar-sync:hover {
+        background: var(--surface3);
+        color: var(--text);
+      }
+      body.hide-drive-tree .toolbar-sync.to-drive,
+      body.hide-local-tree .toolbar-sync.to-local {
+        display: block;
+      }
+      body.hide-drive-tree .word-count,
+      body.hide-local-tree .word-count {
+        margin-left: 8px;
       }
 
       /* ─── EDITOR ─── */
@@ -3444,6 +3473,8 @@
                   </button>
                 </span>
                 <span class="sep"></span>
+                <button class="toolbar-sync to-drive" data-i18n="sync.toDriveButton" onclick="syncPushToDrive()">Sync to Drive</button>
+                <button class="toolbar-sync to-local" data-i18n="sync.toLocalButton" onclick="syncPullFromDrive()">Sync to local</button>
                 <span class="word-count" id="word-count">0 words</span>
               </div>
 
@@ -3772,33 +3803,33 @@
          @media print rules above -->
     <div id="print-area"></div>
 
-    <script src="js/config.js?v=202612036"></script>
-    <script src="js/state.js?v=202612036"></script>
-    <script src="js/i18n.js?v=202612036"></script>
-    <script src="js/settings.js?v=202612036"></script>
-    <script src="js/ui.js?v=202612036"></script>
-    <script src="js/cache.js?v=202612036"></script>
-    <script src="js/drive.js?v=202612036"></script>
-    <script src="js/auth.js?v=202612036"></script>
-    <script src="js/lock.js?v=202612036"></script>
-    <script src="js/sidebar.js?v=202612036"></script>
-    <script src="js/markdown.js?v=202612036"></script>
-    <script src="js/editor/parser.js?v=202612036"></script>
-    <script src="js/editor/renderer.js?v=202612036"></script>
-    <script src="js/editor/cursor.js?v=202612036"></script>
-    <script src="js/editor/engine.js?v=202612036"></script>
-    <script src="js/editor.js?v=202612036"></script>
-    <script src="js/tabs.js?v=202612036"></script>
-    <script src="js/local.js?v=202612036"></script>
-    <script src="js/sync.js?v=202612036"></script>
-    <script src="js/modal.js?v=202612036"></script>
-    <script src="js/contextmenu.js?v=202612036"></script>
-    <script src="js/calendar.js?v=202612036"></script>
-    <script src="js/planner.js?v=202612036"></script>
-    <script src="js/claude/api.js?v=202612036"></script>
-    <script src="js/claude/notes.js?v=202612036"></script>
-    <script src="js/claude/panel.js?v=202612036"></script>
+    <script src="js/config.js?v=202612037"></script>
+    <script src="js/state.js?v=202612037"></script>
+    <script src="js/i18n.js?v=202612037"></script>
+    <script src="js/settings.js?v=202612037"></script>
+    <script src="js/ui.js?v=202612037"></script>
+    <script src="js/cache.js?v=202612037"></script>
+    <script src="js/drive.js?v=202612037"></script>
+    <script src="js/auth.js?v=202612037"></script>
+    <script src="js/lock.js?v=202612037"></script>
+    <script src="js/sidebar.js?v=202612037"></script>
+    <script src="js/markdown.js?v=202612037"></script>
+    <script src="js/editor/parser.js?v=202612037"></script>
+    <script src="js/editor/renderer.js?v=202612037"></script>
+    <script src="js/editor/cursor.js?v=202612037"></script>
+    <script src="js/editor/engine.js?v=202612037"></script>
+    <script src="js/editor.js?v=202612037"></script>
+    <script src="js/tabs.js?v=202612037"></script>
+    <script src="js/local.js?v=202612037"></script>
+    <script src="js/sync.js?v=202612037"></script>
+    <script src="js/modal.js?v=202612037"></script>
+    <script src="js/contextmenu.js?v=202612037"></script>
+    <script src="js/calendar.js?v=202612037"></script>
+    <script src="js/planner.js?v=202612037"></script>
+    <script src="js/claude/api.js?v=202612037"></script>
+    <script src="js/claude/notes.js?v=202612037"></script>
+    <script src="js/claude/panel.js?v=202612037"></script>
 
-    <script src="js/app.js?v=202612036"></script>
+    <script src="js/app.js?v=202612037"></script>
   </body>
 </html>

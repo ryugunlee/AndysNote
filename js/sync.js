@@ -10,15 +10,49 @@
    only. Items that exist only in the destination are never touched or
    deleted — this is not a mirror/dedup sync. */
 
+/* Both sides must be reachable first: without the real folder, notes would go
+   into browser storage the user can't see. Runs on a click, so it may show
+   the folder permission prompt. */
+async function bulkSyncReady() {
+  if (bulkSyncInProgress) return false;
+  if (!driveAccessToken || !andysNoteRootId) {
+    setSyncStatus("error", t("sync.needSignIn"));
+    return false;
+  }
+  if (localFsSupported && !localFsConnected) {
+    await reconnectLocalFolder();
+    if (!localFsConnected) {
+      setSyncStatus("error", t("sync.needFolder"));
+      return false;
+    }
+  }
+  return !bulkSyncInProgress;
+}
+
+/* The open note may just have been overwritten — show the new text. */
+async function reopenAfterBulkSync(mode) {
+  if (!currentFileId || storageMode !== mode) return;
+  if (mode === "local") return openLocalNote(currentFileId);
+  const node = findNodeById(currentFileId, driveTree);
+  if (node) await openDoc(node);
+}
+
 /* ─── PUSH: local -> Drive ─── */
 async function syncPushToDrive() {
-  if (!driveAccessToken || bulkSyncInProgress) return;
+  if (!(await bulkSyncReady())) return;
   if (!confirm(t("sync.confirmPush"))) return;
 
   bulkSyncInProgress = true;
   setSyncStatus("saving", t("sync.pushing"));
   try {
+    await flushLocalSave();
+    await flushDriveSave();
+    // Folders not loaded yet would look empty, and every note in them would be
+    // created a second time instead of overwritten.
+    await loadEntireTree();
+    if (!driveTreeFullyLoaded) throw new Error("Drive tree incomplete");
     await pushNodesToDrive(getLocalRootNodes(), andysNoteRootId);
+    await reopenAfterBulkSync("drive");
     renderSidebar(currentSearchValue());
     setSyncStatus("saved", t("sync.pushDone") + " · " + formatTime(new Date()));
   } catch (e) {
@@ -39,8 +73,11 @@ async function pushNodesToDrive(localChildren, driveParentId) {
         const name = node.name || buildStoredName(node.title, node.ext || ".txt", new Date(node.createdTime));
         const body = await readLocalNodeBody(node);
         const existing = findDriveChildByName(driveParentId, name);
-        if (existing) await drivePatch(existing.id, body);
-        else await createDriveFile(name, driveParentId, body);
+        if (existing) {
+          await drivePatch(existing.id, body);
+          existing.modifiedTime = new Date().toISOString();
+          cachePutDoc(existing.id, body, existing.modifiedTime);
+        } else await createDriveFile(name, driveParentId, body);
       }
     } catch (e) {
       console.error("pushNodesToDrive item failed (continuing)", node, e);
@@ -50,14 +87,17 @@ async function pushNodesToDrive(localChildren, driveParentId) {
 
 /* ─── PULL: Drive -> local ─── */
 async function syncPullFromDrive() {
-  if (!driveAccessToken || bulkSyncInProgress) return;
+  if (!(await bulkSyncReady())) return;
   if (!confirm(t("sync.confirmPull"))) return;
 
   bulkSyncInProgress = true;
   setSyncStatus("saving", t("sync.pulling"));
   try {
+    await flushLocalSave();
+    await flushDriveSave();
     await loadEntireTree();
     await pullNodesToLocal(driveTree, null);
+    await reopenAfterBulkSync("local");
     renderLocalNotes(currentSearchValue());
     setSyncStatus("saved", t("sync.pullDone") + " · " + formatTime(new Date()));
   } catch (e) {
