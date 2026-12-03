@@ -212,6 +212,8 @@ const I18N = {
     "local.fallbackNotice":
       "Your browser doesn't support real folder access, so local notes are stored like internal cache files on this computer, not visible files.",
     "claude.title": "Claude",
+    "claude.usingInstructions": "Following the 지침 note in this folder",
+    "claude.error.instructions_too_long": "The 지침 note is too long. Keep it under 50,000 characters.",
     "claude.model": "Model",
     "claude.model.default": "Default",
     "claude.model.opus": "Opus (careful, uses more)",
@@ -259,6 +261,9 @@ const I18N = {
       "- Continue: select text and press it. Apply adds the new text after your selection.\n" +
       "- Summarize: select text and press it. Your text does not change.\n" +
       "- New note draft: write a topic in the box and press it. Save as new note saves it.\n" +
+      "\n" +
+      "[Instructions]\n" +
+      "Put a note titled 지침 (.txt or .md) directly in the folder Claude reads. Claude follows it, and edits apply from the next message.\n" +
       "\n" +
       "[Model and effort]\n" +
       "Set them in this tab. Higher effort thinks longer and uses more of your plan. Changes apply from the next message.\n" +
@@ -507,6 +512,8 @@ const I18N = {
     "local.fallbackNotice":
       "이 브라우저는 실제 폴더 접근을 지원하지 않아서, 로컬 노트가 눈에 보이는 파일이 아니라 이 컴퓨터의 내부 캐시처럼 저장됩니다.",
     "claude.title": "Claude",
+    "claude.usingInstructions": "이 폴더의 '지침' 글을 따릅니다",
+    "claude.error.instructions_too_long": "'지침' 글이 너무 깁니다. 5만 자 아래로 줄여 주세요.",
     "claude.model": "모델",
     "claude.model.default": "기본값",
     "claude.model.opus": "Opus (꼼꼼함, 사용량 많음)",
@@ -554,6 +561,9 @@ const I18N = {
       "- 이어쓰기: 글을 선택하고 누릅니다. 적용하면 선택한 글 뒤에 붙습니다.\n" +
       "- 요약: 글을 선택하고 누릅니다. 글은 바뀌지 않습니다.\n" +
       "- 새 노트 초안: 아래 칸에 주제를 적고 누릅니다. 새 노트로 저장을 누르면 저장됩니다.\n" +
+      "\n" +
+      "[지침]\n" +
+      "Claude가 읽을 폴더 바로 안에 제목이 '지침'인 글(.txt 또는 .md)을 만들면 Claude가 따릅니다. 고치면 다음 질문부터 바뀝니다.\n" +
       "\n" +
       "[모델과 노력]\n" +
       "이 설정에서 고릅니다. 노력이 높을수록 더 오래 생각하고 사용량을 더 씁니다. 다음 질문부터 바뀝니다.\n" +

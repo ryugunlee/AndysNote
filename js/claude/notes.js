@@ -3,11 +3,15 @@
    copy, so Claude can search them. Only note text is sent — never Google
    credentials. Only notes that changed since the last call are sent again.
 
+   A note titled "지침" directly inside that folder becomes Claude's
+   instructions; the bridge puts it in the system prompt.
+
    The chosen folder is getSetting("claude.folder"):
      { source: "drive", id, label }  id "" = the whole AndysNote folder
      { source: "local", id, label }  id is the folder's path, "" = everything */
 
 const CLAUDE_NOTES_PARALLEL = 6;
+const CLAUDE_INSTRUCTIONS_TITLE = "지침";
 
 /* Each note: { id, path, version, read() } */
 async function claudeListDriveNotes(folderId, path = "") {
@@ -59,7 +63,16 @@ async function claudeListNotes(folder) {
   return claudeListLocalNotes(folder.id);
 }
 
-/* Brings the bridge's copy up to date. Returns the key to chat with. */
+/* .txt wins when both 지침.txt and 지침.md exist. */
+function claudeFindInstructions(files) {
+  return files
+    .filter((f) => !f.path.includes("/"))
+    .filter((f) => parseCreatedFromName(f.path).cleanTitle.normalize("NFC").trim() === CLAUDE_INSTRUCTIONS_TITLE)
+    .sort((a, b) => /\.md$/i.test(a.path) - /\.md$/i.test(b.path))[0];
+}
+
+/* Brings the bridge's copy up to date. Returns the key to chat with and
+   whether the folder has instructions. */
 async function claudeSyncNotes(folder, signal, onProgress) {
   const key = folder.source + ":" + folder.id;
   let files;
@@ -70,10 +83,12 @@ async function claudeSyncNotes(folder, signal, onProgress) {
     throw new Error("folder_read");
   }
   signal.throwIfAborted();
+  const instructions = claudeFindInstructions(files);
   const res = await claudeBridgeFetch("/notes", {
     method: "POST",
     body: JSON.stringify({
       folder: key,
+      instructions: instructions ? instructions.id : null,
       files: files.map(({ id, path, version }) => ({ id, path, version })),
     }),
     signal,
@@ -101,5 +116,5 @@ async function claudeSyncNotes(folder, signal, onProgress) {
     }
   };
   await Promise.all(Array.from({ length: CLAUDE_NOTES_PARALLEL }, worker));
-  return key;
+  return { key, hasInstructions: !!instructions };
 }

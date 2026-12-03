@@ -15,7 +15,7 @@ const CLAUDE_DRAFT_PROMPT =
 const CLAUDE_KNOWN_ERRORS = [
   "offline", "token", "origin", "busy", "too_large",
   "no_folder", "not_found", "folder_read", "drive_signin", "local_disconnected",
-  "too_many_notes", "copy_failed",
+  "too_many_notes", "copy_failed", "instructions_too_long",
 ];
 
 /* Computers only: phones and tablets never show or run any of this. */
@@ -73,17 +73,20 @@ async function claudeCheckConnection() {
   try {
     const { protocol } = await (await claudeBridgeFetch("/health")).json();
     if (protocol !== CLAUDE_BRIDGE_PROTOCOL) throw new Error("not_found");
-    const folder = getSetting("claude.folder");
-    const choice = (name) => t(`claude.${name}.${getSetting("claude." + name) || "default"}`);
-    const model = `${t("claude.model")}: ${choice("model")} / ${t("claude.effort")}: ${choice("effort")}\n`;
-    status.textContent =
-      model +
-      (folder
-        ? t("claude.folder") + ": " + folder.label + "\n" + t("claude.connected")
-        : t("claude.error.no_folder"));
+    claudeRenderStatus();
   } catch (e) {
     status.textContent = claudeErrorText(e);
   }
+}
+
+function claudeRenderStatus() {
+  const folder = getSetting("claude.folder");
+  const choice = (name) => t(`claude.${name}.${getSetting("claude." + name) || "default"}`);
+  const lines = [`${t("claude.model")}: ${choice("model")} / ${t("claude.effort")}: ${choice("effort")}`];
+  if (folder) lines.push(t("claude.folder") + ": " + folder.label);
+  if (folder && claudeHasInstructions) lines.push(t("claude.usingInstructions"));
+  lines.push(t(folder ? "claude.connected" : "claude.error.no_folder"));
+  document.getElementById("claude-status").textContent = lines.join("\n");
 }
 
 /* Extra items for a folder's right-click menu (js/contextmenu.js). Empty
@@ -232,6 +235,7 @@ function claudeResetChat() {
   claudeStop();
   claudeSessionId = null;
   claudeSentSnapshot = null;
+  claudeHasInstructions = false;
   document.getElementById("claude-messages").textContent = "";
 }
 
@@ -248,9 +252,11 @@ async function claudeRun(shown, request, onDone) {
   try {
     const chosen = getSetting("claude.folder");
     if (!chosen) throw new Error("no_folder");
-    const folder = await claudeSyncNotes(chosen, abort.signal, (sent, total) => {
+    const { key: folder, hasInstructions } = await claudeSyncNotes(chosen, abort.signal, (sent, total) => {
       body.textContent = t("claude.copying") + " " + sent + "/" + total;
     });
+    claudeHasInstructions = hasInstructions;
+    claudeRenderStatus();
     body.textContent = t("claude.thinking");
     const key = claudeDocKey();
     const text = editorGetText();

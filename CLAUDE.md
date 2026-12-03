@@ -337,3 +337,14 @@
 - 영향: `js/settings.js`(`claude.model`, `claude.effort`), `js/claude/{api,panel}.js`,
   `js/config.js`, `js/i18n.js`, `index.html`, `tools/claude-bridge/bridge.py`
   (정해진 값만 받음, 버전 4 — 연결 프로그램을 다시 켜야 함).
+
+### 2026-12-03 — 폴더의 '지침' 글을 Claude 지침으로 쓰기
+- 결정: Claude가 읽을 폴더 바로 안에 제목이 "지침"인 글(.txt 또는 .md)이 있으면
+  Claude의 지침으로 쓴다. 둘 다 있으면 .txt를 쓴다. 하위 폴더의 지침은 쓰지 않는다.
+- 결정 사항:
+  - 대화를 시작할 때는 시스템 프롬프트에 넣고, 대화 중 바뀌면 다음 질문에 붙인다
+    (이어지는 대화에서는 시스템 프롬프트가 바뀌지 않음을 시험에서 확인).
+  - 5만 자를 넘으면 자르지 않고 안내한다.
+- 이유: 글쓰기 프로젝트마다 문체와 규칙을 정해 두기 위함.
+- 영향: `tools/claude-bridge/bridge.py`, `js/claude/{notes,panel}.js`, `js/state.js`,
+  `js/i18n.js`, `index.html`.
