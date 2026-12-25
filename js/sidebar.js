@@ -7,7 +7,7 @@ function renderSidebar(filter = "") {
 
   if (!driveAccessToken) {
     list.innerHTML =
-      '<div style="padding:16px 12px;font-size:12px;color:var(--text-muted);line-height:1.6;">' +
+      '<div style="padding:16px 12px;font-size:max(12px, var(--ui-min-font));color:var(--text-muted);line-height:1.6;">' +
       escapeHtml(t("sidebar.signInPrompt")) +
       "</div>";
     return;
@@ -15,7 +15,7 @@ function renderSidebar(filter = "") {
 
   if (driveTree.length === 0 && andysNoteRootId) {
     list.innerHTML =
-      '<div style="padding:16px 12px;font-size:12px;color:var(--text-muted);">' +
+      '<div style="padding:16px 12px;font-size:max(12px, var(--ui-min-font));color:var(--text-muted);">' +
       escapeHtml(t("sidebar.noFoldersYet")) +
       "</div>";
     return;

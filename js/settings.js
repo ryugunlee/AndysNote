@@ -127,6 +127,7 @@ function defaultSettings() {
       language: "en", // "en" | "ko" — app UI language, see js/i18n.js
       indentMode: true, // .txt only: new paragraphs (Enter) start with a one-space indent
       compactMode: false, // denser layout
+      fontScale: 100, // size of everything around the note text, in % of the device default, see --ui-scale
     },
     font: {
       korean: "pretendard", // key into EDITOR_FONTS — must support langs:["kr"]
@@ -217,6 +218,10 @@ function setSetting(path, value) {
   saveSettings();
   applySettings();
   if (path === "ui.indentMode") editorRefreshIndentDisplay();
+  if (path === "font.size" || path === "ui.compactMode") {
+    autoResize(document.getElementById("doc-title"));
+    autoResizePlainBody();
+  }
   if (path === "ui.language") refreshUiLanguage();
   if (path === "claude.enabled") refreshClaudeAvailability();
   if (path === "claude.model" || path === "claude.effort") claudeCheckConnection();
@@ -281,6 +286,7 @@ function applySettings() {
   document.documentElement.style.setProperty("--editor-font-kr", krMeta ? krMeta.stack : "sans-serif");
   document.documentElement.style.setProperty("--editor-font-en", enMeta ? (enMeta.enStack || enMeta.stack) : "sans-serif");
   document.documentElement.style.setProperty("--editor-font-size", (appSettings.font.size || 17) + "px");
+  document.documentElement.style.setProperty("--ui-font-scale", (appSettings.ui.fontScale || 100) / 100);
 
   document.body.classList.toggle("compact", !!appSettings.ui.compactMode);
   document.body.classList.toggle("local-first", isLocalFirst());
@@ -413,6 +419,16 @@ function settingsTabs() {
               max: 22,
               step: 1,
               unit: "px",
+            },
+            {
+              path: "ui.fontScale",
+              label: t("settings.uiFontScale"),
+              type: "range",
+              min: 90,
+              max: 140,
+              step: 5,
+              unit: "%",
+              applyOnRelease: true, // resizes the panel the slider itself sits in
             },
           ],
         },
@@ -683,9 +699,11 @@ function renderFontSelect(path, currentValue, options) {
 /* Render a <input type="range"> plus a live value label. The label updates
    via direct DOM access on "input" instead of calling renderSettings() again
    — re-rendering the whole panel on every drag tick would rebuild the
-   <input> mid-drag and interrupt the gesture. */
+   <input> mid-drag and interrupt the gesture. With field.applyOnRelease only
+   the label follows the drag; the setting changes when the slider is let go. */
 function renderRangeInput(path, currentValue, field) {
   const valueId = "rangeval-" + path;
+  const apply = "setSetting('" + path + "', Number(this.value));";
   return (
     '<div class="settings-range">' +
     '<input type="range" min="' +
@@ -696,9 +714,11 @@ function renderRangeInput(path, currentValue, field) {
     (field.step || 1) +
     '" value="' +
     currentValue +
-    '" oninput="setSetting(\'' +
-    path +
-    "', Number(this.value)); document.getElementById('" +
+    '"' +
+    (field.applyOnRelease ? ' onchange="' + apply + '"' : "") +
+    ' oninput="' +
+    (field.applyOnRelease ? "" : apply + " ") +
+    "document.getElementById('" +
     valueId +
     "').textContent = this.value + '" +
     (field.unit || "") +

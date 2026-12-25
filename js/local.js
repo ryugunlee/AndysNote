@@ -503,7 +503,7 @@ function renderLocalNotes(filter = "") {
   if (!localFsSupported) {
     const notice = document.createElement("div");
     notice.style.cssText =
-      "padding:8px 8px 4px;color:var(--text-muted);font-size:11px;line-height:1.5;";
+      "padding:8px 8px 4px;color:var(--text-muted);font-size:max(11px, var(--ui-min-font));line-height:1.5;";
     notice.textContent = t("local.fallbackNotice");
     list.appendChild(notice);
   }
@@ -512,7 +512,7 @@ function renderLocalNotes(filter = "") {
   if (roots.length === 0) {
     const empty = document.createElement("div");
     empty.style.cssText =
-      "padding:10px 8px 12px;color:var(--text-muted);font-size:12px;line-height:1.6;";
+      "padding:10px 8px 12px;color:var(--text-muted);font-size:max(12px, var(--ui-min-font));line-height:1.6;";
     empty.textContent = q ? t("sidebar.noMatchingLocalNotes") : t("sidebar.noLocalNotesYet");
     list.appendChild(empty);
     return;
@@ -718,11 +718,11 @@ function renderLocalConnectPrompt(list) {
   const wrap = document.createElement("div");
   wrap.style.cssText = "padding:10px 8px 12px;";
   const msg = document.createElement("div");
-  msg.style.cssText = "color:var(--text-muted);font-size:12px;line-height:1.6;margin-bottom:8px;";
+  msg.style.cssText = "color:var(--text-muted);font-size:max(12px, var(--ui-min-font));line-height:1.6;margin-bottom:8px;";
   msg.textContent = localRootHandle ? t("local.reconnectPrompt") : t("local.connectPrompt");
   const btn = document.createElement("button");
   btn.className = "btn btn-accent";
-  btn.style.cssText = "font-size:12px;padding:5px 10px;";
+  btn.style.cssText = "font-size:max(12px, var(--ui-min-font));padding:5px 10px;";
   btn.textContent = localRootHandle ? t("local.reconnectButton") : t("local.connectButton");
   btn.onclick = () => (localRootHandle ? reconnectLocalFolder() : connectLocalFolder());
   wrap.appendChild(msg);
@@ -731,7 +731,7 @@ function renderLocalConnectPrompt(list) {
     // Chrome 122+ offers "Allow on every visit" in this re-grant prompt —
     // choosing it is the only way a web app can stay connected across visits.
     const hint = document.createElement("div");
-    hint.style.cssText = "color:var(--text-muted);font-size:11px;line-height:1.5;margin-top:8px;";
+    hint.style.cssText = "color:var(--text-muted);font-size:max(11px, var(--ui-min-font));line-height:1.5;margin-top:8px;";
     hint.textContent = t("local.reconnectHint");
     wrap.appendChild(hint);
   }

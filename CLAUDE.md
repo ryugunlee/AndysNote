@@ -433,3 +433,20 @@
 - 영향: 신규 `js/claude/diagnose.js`. `js/contextmenu.js`(`initEditorContextMenu`),
   `js/claude/panel.js`(`claudeRun`의 `render`), `js/editor/engine.js`
   (`editorGetViewText`), `js/app.js`, `js/i18n.js`, `index.html`, `README.md`.
+
+### 2026-12-25 — UI를 작게 하고 크기를 조절할 수 있게 하기
+- 결정: PC에서 본문을 뺀 화면(목록, 메뉴, 설정, 캘린더 등)의 글자와 간격을 함께 15%
+  줄인다. 설정 > 폰트의 "UI 글자 크기"로 90~140% 사이에서 조절한다.
+- 결정 사항:
+  - 휴대폰과 태블릿의 UI 기본 크기는 줄이지 않는다. 휴대폰의 위쪽 바와 설정 창은 자리가
+    없어서 100%보다 커지지 않는다.
+  - 글 제목은 본문 글자 크기의 1.5배(컴팩트 모드 1.25배)로 따라간다. 본문 기본 크기는
+    17px 그대로다.
+  - 크기를 하나씩 고치지 않고 `index.html`의 "UI SCALE"에서 CSS `zoom`으로 줄인다. 새
+    화면을 만들면 그 목록에 넣는다. 작은 글자는 `--ui-min-font`로 화면에서 10px 아래로
+    내려가지 않게 한다.
+  - 설정은 `ui.fontScale`(기본 100)이고 브라우저마다 따로 저장된다.
+- 이유: UI 글자가 전부 커서 한 화면에 보이는 내용이 적었음.
+- 영향: `index.html`, `js/settings.js`, `js/i18n.js`, `js/{local,sidebar}.js`(글자 크기).
+  `.txt` 글의 본문 크기를 키우면 끝부분이 잘리던 오류와, 컴팩트 모드에서 `.txt` 본문
+  크기가 조절되지 않던 오류도 고쳤다.
