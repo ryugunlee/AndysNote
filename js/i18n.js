@@ -299,6 +299,7 @@ const I18N = {
       "- Chat: write in the box and press Send.\n" +
       "- Edit: select text, then press Spelling or Polish. Nothing changes until you press Apply.\n" +
       "- Continue: select text and press it. Apply adds the new text after your selection.\n" +
+      "- Diagnose paragraph: select up to 700 characters and right-click. Claude reads the whole document and suggests edits; press Apply on the ones you like.\n" +
       "- Summarize: select text and press it. Your text does not change.\n" +
       "- New note draft: write a topic in the box and press it. Save as new note saves it.\n" +
       "\n" +
@@ -355,6 +356,16 @@ const I18N = {
     "claude.noStorage": "Connect a folder or sign in to Drive first.",
     "claude.saveFailed": "Couldn't save the note.",
     "claude.continue": "Continue",
+    "claude.diagnose": "Diagnose paragraph",
+    "claude.diagnosing": "Reading the whole document and diagnosing...",
+    "claude.diagnoseNothing": "Nothing to suggest.",
+    "claude.diagnoseDelete": "(delete)",
+    "claude.diagnoseNotFound": "Couldn't find the exact place in your text. Please edit it yourself.",
+    "claude.diagnoseTooLong": "Select up to {max} characters. You selected {length}.",
+    "editor.menuCut": "Cut",
+    "editor.menuCopy": "Copy",
+    "editor.menuPaste": "Paste",
+    "editor.clipboardFailed": "Clipboard blocked. Use Ctrl+X, C or V",
     "claude.error.offline": "Can't reach the bridge program. Double-click tools/claude-bridge/start.bat, then reopen this panel. If it is already on, allow local network access for this site in the browser.",
     "claude.error.token": "Wrong secret code. Check Settings > AI assistant.",
     "claude.error.origin": "This address isn't allowed to connect.",
@@ -652,6 +663,7 @@ const I18N = {
       "- 대화: 아래 칸에 적고 보내기를 누릅니다.\n" +
       "- 글 다듬기: 글을 선택하고 맞춤법이나 문장 다듬기를 누릅니다. 적용을 눌러야 글이 바뀝니다.\n" +
       "- 이어쓰기: 글을 선택하고 누릅니다. 적용하면 선택한 글 뒤에 붙습니다.\n" +
+      "- 문단 진단: 글을 700자까지 선택하고 우클릭합니다. Claude가 글 전체와 '지침'을 읽고 고칠 곳을 제안합니다. 마음에 드는 제안만 적용을 누릅니다.\n" +
       "- 요약: 글을 선택하고 누릅니다. 글은 바뀌지 않습니다.\n" +
       "- 새 노트 초안: 아래 칸에 주제를 적고 누릅니다. 새 노트로 저장을 누르면 저장됩니다.\n" +
       "\n" +
@@ -708,6 +720,16 @@ const I18N = {
     "claude.noStorage": "먼저 폴더를 연결하거나 드라이브에 로그인해 주세요.",
     "claude.saveFailed": "노트를 저장하지 못했습니다.",
     "claude.continue": "이어쓰기",
+    "claude.diagnose": "문단 진단",
+    "claude.diagnosing": "글 전체를 읽고 진단하는 중...",
+    "claude.diagnoseNothing": "고칠 곳이 없습니다.",
+    "claude.diagnoseDelete": "(삭제)",
+    "claude.diagnoseNotFound": "글에서 정확한 위치를 찾지 못했습니다. 직접 고쳐 주세요.",
+    "claude.diagnoseTooLong": "{max}자까지 선택할 수 있습니다. 지금은 {length}자입니다.",
+    "editor.menuCut": "잘라내기",
+    "editor.menuCopy": "복사",
+    "editor.menuPaste": "붙여넣기",
+    "editor.clipboardFailed": "클립보드가 막혀 있습니다. Ctrl+X, C, V를 쓰세요",
     "claude.error.offline": "연결 프로그램이 꺼져 있습니다. tools/claude-bridge/start.bat을 더블클릭한 뒤 패널을 다시 열어 주세요. 이미 켜져 있다면 크롬에서 이 사이트의 로컬 네트워크 접근을 허용해 주세요.",
     "claude.error.token": "비밀 코드가 다릅니다. 설정 > AI 어시스턴트에서 확인해 주세요.",
     "claude.error.origin": "이 주소에서는 연결할 수 없습니다.",

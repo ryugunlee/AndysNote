@@ -154,6 +154,12 @@ function editorGetSelection() {
   return { start, end, text: plainRawText(_plainEl.value).slice(start, end) };
 }
 
+/* The text that editorGetSelection/editorReplaceRange offsets count in. Differs
+   from editorGetText only for a file with Windows line ends in plain mode. */
+function editorGetViewText() {
+  return richMode ? markdownText : plainRawText(_plainEl.value);
+}
+
 /* The text on both sides of the caret as { before, after }, or null without a
    plain caret in the editor (a selection, no focus, read-only). */
 function editorGetCaretContext() {
@@ -174,7 +180,7 @@ function editorGetCaretContext() {
 function editorReplaceRange(start, end, expected, text) {
   const el = richMode ? _richEl : _plainEl;
   if (!el || !el.offsetParent || isEditorReadOnly()) return false; // hidden or read-only
-  const current = richMode ? markdownText : plainRawText(el.value);
+  const current = editorGetViewText();
   if (current.slice(start, end) !== expected) return false;
   el.focus();
   if (richMode) {

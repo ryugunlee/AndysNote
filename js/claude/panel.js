@@ -191,6 +191,7 @@ function claudeApply(kind, selection, answer) {
   const applied =
     selection.docKey === claudeDocKey() &&
     editorReplaceRange(selection.start, selection.end, selection.text, replacement);
+  suggestCancel(); // an applied edit is not typing (js/claude/suggest.js)
   if (applied) claudeSelection = null;
   else claudeAddMessage("notice", t("claude.applyRefused"));
   return applied;
@@ -241,7 +242,8 @@ function claudeResetChat() {
 
 /* ─── Running one request ─── */
 
-async function claudeRun(shown, request, onDone) {
+/* render draws the answer, also while it is still streaming in. */
+async function claudeRun(shown, request, onDone, render = claudeRenderAnswer) {
   if (claudeAbort) return;
   claudeAddMessage("user", shown);
   const box = claudeAddMessage("answer", t("claude.thinking"));
@@ -264,14 +266,14 @@ async function claudeRun(shown, request, onDone) {
     const snapshot = key && [key, title, text].join("\n");
     const prompt = claudeDocumentBlock(snapshot, title, text) + request;
     const result = await claudeSend(prompt, claudeSessionId, folder, abort.signal, (text) => {
-      if (text) claudeRenderAnswer(body, text);
+      if (text) render(body, text);
       else body.textContent = t("claude.thinking");
       claudeScrollToEnd();
     });
     if (abort.signal.aborted) throw new DOMException("", "AbortError");
     claudeSessionId = result.sessionId;
     if (snapshot) claudeSentSnapshot = snapshot;
-    claudeRenderAnswer(body, result.text);
+    render(body, result.text);
     if (onDone && result.text.trim()) onDone(result.text.trim(), box);
   } catch (e) {
     box.classList.add("error");

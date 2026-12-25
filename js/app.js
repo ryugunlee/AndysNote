@@ -15,6 +15,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initLocalDragDrop();
   initSidebarContextMenu();
   initLocalContextMenu();
+  initEditorContextMenu();
   initTrashDropTarget();
 
   // Init the live Markdown engine with an empty document.

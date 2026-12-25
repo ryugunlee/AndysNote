@@ -1,5 +1,6 @@
 /* ─── CONTEXT MENU ──────────────────────────────────────────────────────────
-   A small right-click popup shared by both sidebar trees (Drive + local).
+   A small right-click popup shared by both sidebar trees (Drive + local) and
+   the editor's selection.
    This file only builds/shows/hides the popup and its inline-rename input —
    the actual create/rename/delete work stays owned by drive.js/local.js
    (same separation of concerns as js/modal.js's create flow). */
@@ -121,6 +122,43 @@ function beginInlineRename(nameEl, currentValue, onCommit) {
       restore();
     }
   });
+}
+
+/* ─── EDITOR SELECTION ──────────────────────────────────────────────────────
+   Replaces the browser's menu only when there is something of ours to offer
+   for the selected text; Shift+right-click always gives the browser's. */
+function initEditorContextMenu() {
+  for (const id of ["doc-body", "doc-body-rich"]) {
+    document.getElementById(id).addEventListener("contextmenu", editorSelectionContextMenu);
+  }
+}
+
+function editorSelectionContextMenu(e) {
+  if (e.shiftKey || isEditorReadOnly()) return;
+  const selection = editorGetSelection();
+  if (!selection || !selection.text.trim()) return;
+  const extraItems = claudeSelectionMenuItems(selection);
+  if (!extraItems.length) return;
+  e.preventDefault();
+  const { start, end, text } = selection;
+  const clipboardFailed = () => setSyncStatus("error", t("editor.clipboardFailed"));
+  showContextMenu(e.clientX, e.clientY, [
+    ...extraItems,
+    null,
+    {
+      label: t("editor.menuCut"),
+      onClick: () =>
+        navigator.clipboard.writeText(text).then(() => editorReplaceRange(start, end, text, ""), clipboardFailed),
+    },
+    { label: t("editor.menuCopy"), onClick: () => navigator.clipboard.writeText(text).catch(clipboardFailed) },
+    {
+      label: t("editor.menuPaste"),
+      onClick: () =>
+        navigator.clipboard
+          .readText()
+          .then((pasted) => editorReplaceRange(start, end, text, pasted.replace(/\r\n/g, "\n")), clipboardFailed),
+    },
+  ]);
 }
 
 /* ─── MENU BUILDERS ─────────────────────────────────────────────────────────

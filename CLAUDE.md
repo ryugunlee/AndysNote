@@ -416,3 +416,20 @@
   (`editorGetCaretContext`), `js/claude/{api,notes}.js`, `js/{settings,config,state,i18n,
   app}.js`, `index.html`, `privacy.html`, `README.md`, `tools/claude-bridge/bridge.py`
   (`/suggest`, 버전 5 — 연결 프로그램을 다시 켜야 함).
+
+### 2026-12-25 — 문단 진단: 선택한 문단을 우클릭해 고칠 곳 제안받기
+- 결정: 편집기에서 글을 선택하고 우클릭해 "문단 진단"을 누르면, Claude가 글 전체와
+  "지침"을 읽고 그 문단의 서술을 좋게 할 제안을 한다. 제안마다 "적용"을 눌러야
+  글이 바뀐다.
+- 결정 사항:
+  - 한 번에 700자까지 진단한다.
+  - 제안은 Claude 패널에 이유, 원래 글, 고친 글로 보여 준다. 최대 5개다.
+  - 패널의 대화와 같은 연결, 모델, 노력을 쓴다. 연결 프로그램은 바뀌지 않는다.
+  - 원래 글이 정확히 한 곳에 있을 때만 적용한다. 그 사이 글이 바뀌어 위치가
+    확실하지 않으면 고치지 않고 알린다.
+  - AI 어시스턴트가 켜져 있고 글을 선택했을 때만 브라우저의 우클릭 메뉴를 대신한다.
+    잘라내기, 복사, 붙여넣기를 함께 넣고, Shift+우클릭은 브라우저 메뉴를 연다.
+- 이유: 소설과 수필의 서술을 지침에 맞게 다듬기 위함.
+- 영향: 신규 `js/claude/diagnose.js`. `js/contextmenu.js`(`initEditorContextMenu`),
+  `js/claude/panel.js`(`claudeRun`의 `render`), `js/editor/engine.js`
+  (`editorGetViewText`), `js/app.js`, `js/i18n.js`, `index.html`, `README.md`.
