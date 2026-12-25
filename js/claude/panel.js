@@ -169,7 +169,7 @@ function claudeEdit(kind) {
   const request = CLAUDE_EDIT_PROMPTS[kind] + "\n<selection>\n" + selection.text + "\n</selection>";
   claudeRun(t("claude." + kind) + ":\n" + selection.text, request, (answer, box) => {
     if (kind === "summary") return;
-    claudeAddAction(box, t("claude.apply"), () => claudeApply(kind, selection, answer));
+    claudeAddApply(box, () => claudeApply(kind, selection, answer));
   });
 }
 
@@ -336,6 +336,24 @@ function claudeAddAction(box, label, onClick) {
     else button.disabled = false;
   };
   box.appendChild(button);
+  return button;
+}
+
+/* Apply, plus a Dismiss button that takes both buttons away. */
+function claudeAddApply(box, onApply) {
+  const dismiss = document.createElement("button");
+  const apply = claudeAddAction(box, t("claude.apply"), () => {
+    const applied = onApply();
+    if (applied) dismiss.remove();
+    return applied;
+  });
+  dismiss.className = "btn btn-ghost";
+  dismiss.textContent = t("claude.dismiss");
+  dismiss.onclick = () => {
+    apply.remove();
+    dismiss.remove();
+  };
+  box.appendChild(dismiss);
 }
 
 function claudeScrollToEnd() {

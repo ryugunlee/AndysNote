@@ -300,7 +300,7 @@ const I18N = {
       "- Chat: write in the box and press Send.\n" +
       "- Edit: select text, then press Spelling or Polish. Nothing changes until you press Apply.\n" +
       "- Continue: select text and press it. Apply adds the new text after your selection.\n" +
-      "- Diagnose paragraph: select up to 700 characters and right-click. Claude reads the whole document and suggests edits; press Apply on the ones you like.\n" +
+      "- Diagnose paragraph: select up to 700 characters and right-click. Claude reads the whole document and suggests edits; press Apply on the ones you like and Dismiss on the rest.\n" +
       "- Summarize: select text and press it. Your text does not change.\n" +
       "- New note draft: write a topic in the box and press it. Save as new note saves it.\n" +
       "\n" +
@@ -347,6 +347,7 @@ const I18N = {
     "claude.newChat": "New chat",
     "claude.close": "Close",
     "claude.apply": "Apply",
+    "claude.dismiss": "Dismiss",
     "claude.saveDraft": "Save as new note",
     "claude.done": "Done",
     "claude.thinking": "Thinking...",
@@ -665,7 +666,7 @@ const I18N = {
       "- 대화: 아래 칸에 적고 보내기를 누릅니다.\n" +
       "- 글 다듬기: 글을 선택하고 맞춤법이나 문장 다듬기를 누릅니다. 적용을 눌러야 글이 바뀝니다.\n" +
       "- 이어쓰기: 글을 선택하고 누릅니다. 적용하면 선택한 글 뒤에 붙습니다.\n" +
-      "- 문단 진단: 글을 700자까지 선택하고 우클릭합니다. Claude가 글 전체와 '지침'을 읽고 고칠 곳을 제안합니다. 마음에 드는 제안만 적용을 누릅니다.\n" +
+      "- 문단 진단: 글을 700자까지 선택하고 우클릭합니다. Claude가 글 전체와 '지침'을 읽고 고칠 곳을 제안합니다. 마음에 들면 적용, 아니면 미적용을 누릅니다.\n" +
       "- 요약: 글을 선택하고 누릅니다. 글은 바뀌지 않습니다.\n" +
       "- 새 노트 초안: 아래 칸에 주제를 적고 누릅니다. 새 노트로 저장을 누르면 저장됩니다.\n" +
       "\n" +
@@ -712,6 +713,7 @@ const I18N = {
     "claude.newChat": "새 대화",
     "claude.close": "닫기",
     "claude.apply": "적용",
+    "claude.dismiss": "미적용",
     "claude.saveDraft": "새 노트로 저장",
     "claude.done": "완료",
     "claude.thinking": "생각하는 중...",

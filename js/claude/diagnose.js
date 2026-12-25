@@ -93,7 +93,7 @@ function claudeShowDiagnosis(area, answer, box) {
     }
     box.appendChild(card);
     if (claudeOnlyIndexOf(area.text, item.before) !== -1) {
-      claudeAddAction(card, t("claude.apply"), () => claudeApplyDiagnosis(area, item));
+      claudeAddApply(card, () => claudeApplyDiagnosis(area, item));
     } else {
       const note = document.createElement("div");
       note.className = "claude-diagnosis-why";
