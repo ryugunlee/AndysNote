@@ -76,6 +76,7 @@ function cachePutChildren(folderId, items) {
     mimeType: c.mimeType,
     createdTime: c.createdTime,
     modifiedTime: c.modifiedTime,
+    md5Checksum: c.md5Checksum,
   }));
   return cacheIdbPut(CACHE_TREE_STORE, {
     folderId,
@@ -89,11 +90,11 @@ function cacheGetDoc(fileId) {
   return cacheIdbGet(CACHE_DOC_STORE, fileId).catch(() => null);
 }
 
-function cachePutDoc(fileId, text, modifiedTime) {
+function cachePutDoc(fileId, text, version) {
   return cacheIdbPut(CACHE_DOC_STORE, {
     fileId,
     text,
-    modifiedTime: modifiedTime || null,
+    version: version || null, // Drive's md5Checksum of this text
     cachedAt: Date.now(),
   }).catch(() => {});
 }

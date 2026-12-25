@@ -11,7 +11,7 @@
 /* ── Inline formatting ── */
 
 function mdWrapSelection(before, after = before) {
-  if (!isToolbarVisible()) return;
+  if (!isToolbarVisible() || isEditorReadOnly()) return;
   if (isRichMarkdownActive()) {
     richWrapSelection(before, after);
     return;
@@ -70,7 +70,7 @@ function getEditorSelection() {
 }
 
 function replaceCurrentLine(transform) {
-  if (!isToolbarVisible()) return;
+  if (!isToolbarVisible() || isEditorReadOnly()) return;
   if (isRichMarkdownActive()) {
     richTransformCurrentLine(transform);
     return;

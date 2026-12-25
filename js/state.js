@@ -13,6 +13,15 @@ let docEdited = false; // true when the open doc differs from its last save, eve
 let openTabs = []; // [{ mode, id, node, scroll, draft }] — see js/tabs.js
 let driveDirty = false; // true when the open Drive doc has unsaved edits
 
+/* ─── CONFLICTS / RECOVERY (js/conflict.js, js/recovery.js) ─── */
+let docBase = null; // { text, version, claim } stored version the open doc's edits started from; null = not loaded, never save
+let docLocked = false; // true while another device or window has taken over the open doc
+let docOpenToken = 0; // bumped on every open, so a slow load can't replace a newer one
+let docSaveQueue = Promise.resolve(); // tail of queueDocSave()
+let draftTimer = null; // debounce timer for storeDraft()
+let draftKey = null; // key the open doc's draft was last stored under
+let recoveryDbPromise = null; // cached IndexedDB connection for the recovery store
+
 /* ─── OAUTH ─── */
 let driveAccessToken = null;
 let driveSessionId = null; // opaque id issued by the auth Worker; stands in for the refresh_token the browser never sees
@@ -49,7 +58,7 @@ let appLockRecoveryArmed = false; // true only right after "forgot PIN" sign-out
 let modalTarget = "drive"; // "drive" | "local" — which tree the open create modal creates in (js/modal.js)
 let bulkSyncInProgress = false; // guards against double-clicking push/pull
 let driveNewerChecked = false; // startup "Drive is newer than the local folder" check runs once per session
-let driveNewerCandidates = []; // [{ path, name, text, driveModified }] found by that check, pulled on demand
+let driveNewerCandidates = []; // [{ path, node }] found by that check, pulled on demand
 
 /* ─── CLAUDE PANEL (js/claude/panel.js) ─── */
 let claudeSessionId = null; // Claude Code conversation id, or null for a new chat
@@ -79,9 +88,11 @@ let plannerLastLabelsFileId = null; // Drive file ID of lastLabels.json, or null
 let plannerLastLabelsSaveTimer = null;
 let plannerCurrentDayLabels = null; // {c1..c5} labels object for the day view currently rendered
 let plannerMonthCache = {}; // "YYYY-MM" -> { fileId, data, dirty }
+                             // (plus base: the data as last loaded/saved, for merging)
                              // data: {"YYYY-MM-DD": {labels:{c1..c5}, slots:{"HH:MM":"c1"}}}
 let plannerDirtyMonths = new Set(); // monthKeys with unsaved paint/name changes
 let plannerSaveTimer = null;
+let plannerSaveQueue = Promise.resolve(); // planner saves run one after another
 let plannerActiveColorId = "c1";
 let plannerEraseMode = false;
 let plannerIsPainting = false;

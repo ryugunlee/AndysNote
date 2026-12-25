@@ -74,7 +74,7 @@ function plannerIdbPut(store, value) {
 }
 
 async function plannerIdbLoadLastLabels() {
-  const rec = await plannerIdbGet(PLANNER_META_STORE, "lastLabels").catch(() => null);
+  const rec = await plannerIdbGet(PLANNER_META_STORE, "lastLabels");
   return {
     labels: rec && rec.labels ? rec.labels : null,
     colorIds: rec && Array.isArray(rec.colorIds) ? rec.colorIds : null,
@@ -83,14 +83,14 @@ async function plannerIdbLoadLastLabels() {
   };
 }
 async function plannerIdbSaveLastLabels(labels, colorIds, colorPercents) {
-  await plannerIdbPut(PLANNER_META_STORE, { key: "lastLabels", labels, colorIds, colorPercents }).catch(() => {});
+  await plannerIdbPut(PLANNER_META_STORE, { key: "lastLabels", labels, colorIds, colorPercents });
 }
 async function plannerIdbLoadMonth(monthKey) {
-  const rec = await plannerIdbGet(PLANNER_MONTHS_STORE, monthKey).catch(() => null);
+  const rec = await plannerIdbGet(PLANNER_MONTHS_STORE, monthKey);
   return { data: (rec && rec.data) || {}, fileId: null };
 }
 async function plannerIdbSaveMonth(monthKey, data) {
-  await plannerIdbPut(PLANNER_MONTHS_STORE, { monthKey, data }).catch(() => {});
+  await plannerIdbPut(PLANNER_MONTHS_STORE, { monthKey, data });
 }
 
 /* ─── STORAGE: Google Drive (signed-in backend) ─── */
@@ -139,10 +139,11 @@ async function resolvePlannerFolderId() {
 
 async function plannerDriveFindFile(name) {
   const folderId = await resolvePlannerFolderId();
-  if (!folderId) return null;
+  if (!folderId) throw new Error("planner folder unavailable"); // not the same as "no file yet"
   const r = await driveGet("https://www.googleapis.com/drive/v3/files", {
     q: `name='${name}' and '${folderId}' in parents and trashed=false`,
     fields: "files(id,name)",
+    orderBy: "createdTime",
     pageSize: 1,
   });
   return (r.files && r.files[0]) || null;
@@ -189,8 +190,8 @@ async function plannerDriveLoadMonth(monthKey) {
   return { data, fileId: file.id };
 }
 
-async function plannerDriveSaveMonth(monthKey, entry) {
-  const text = JSON.stringify(entry.data, null, 2);
+async function plannerDriveSaveMonth(monthKey, entry, data) {
+  const text = JSON.stringify(data, null, 2);
   if (entry.fileId) await drivePatch(entry.fileId, text);
   else entry.fileId = await plannerDriveCreateFile(monthKey + ".json", text);
 }
@@ -350,32 +351,33 @@ function plannerAddColor() {
    into a brand-new day so the legend isn't blank on first open. */
 async function loadPlannerLastLabels() {
   if (plannerLastLabels) return plannerLastLabels;
-  try {
-    const backend = plannerBackend();
-    const loaded =
-      backend === "drive"
-        ? await plannerDriveLoadLastLabels()
-        : backend === "fs"
-          ? await plannerFsLoadLastLabels()
-          : await plannerIdbLoadLastLabels();
-    plannerColorIds = loaded.colorIds && loaded.colorIds.length ? loaded.colorIds : PLANNER_COLOR_IDS.slice();
-    plannerColorPercents = loaded.colorPercents || defaultPlannerColorPercents(plannerColorIds);
-    plannerLastLabels = loaded.labels || defaultPlannerLabels();
-    plannerLastLabelsFileId = loaded.fileId;
-  } catch (e) {
-    console.error("loadPlannerLastLabels failed", e);
-    plannerColorIds = PLANNER_COLOR_IDS.slice();
-    plannerColorPercents = defaultPlannerColorPercents(plannerColorIds);
-    plannerLastLabels = defaultPlannerLabels();
-  }
+  const loaded = await plannerReadLastLabels();
+  plannerColorIds = loaded.colorIds && loaded.colorIds.length ? loaded.colorIds : PLANNER_COLOR_IDS.slice();
+  plannerColorPercents = loaded.colorPercents || defaultPlannerColorPercents(plannerColorIds);
+  plannerLastLabels = loaded.labels || defaultPlannerLabels();
+  plannerLastLabelsFileId = loaded.fileId;
   applyPlannerColorVars();
   return plannerLastLabels;
+}
+
+function plannerReadLastLabels() {
+  const backend = plannerBackend();
+  if (backend === "drive") return plannerDriveLoadLastLabels();
+  if (backend === "fs") return plannerFsLoadLastLabels();
+  return plannerIdbLoadLastLabels();
 }
 
 function schedulePlannerLastLabelsSave() {
   clearTimeout(plannerLastLabelsSaveTimer);
   plannerLastLabelsSaveTimer = setTimeout(async () => {
     try {
+      // Colors added on another device meanwhile must survive this save.
+      const stored = await plannerReadLastLabels();
+      plannerLastLabelsFileId = stored.fileId;
+      plannerColorIds = Array.from(new Set([...plannerColorIds, ...(stored.colorIds || [])])).sort(
+        (a, b) => Number(a.slice(1)) - Number(b.slice(1)),
+      );
+      plannerColorPercents = Object.assign({}, stored.colorPercents, plannerColorPercents);
       const backend = plannerBackend();
       if (backend === "drive") await plannerDriveSaveLastLabels(plannerLastLabels, plannerColorIds, plannerColorPercents);
       else if (backend === "fs") await plannerFsSaveLastLabels(plannerLastLabels, plannerColorIds, plannerColorPercents);
@@ -397,22 +399,66 @@ function plannerDayKey(year, month, day) {
 async function loadPlannerMonth(year, month) {
   const monthKey = plannerMonthKeyOf(year, month);
   if (plannerMonthCache[monthKey]) return plannerMonthCache[monthKey];
-  const entry = { fileId: null, data: {}, dirty: false };
-  try {
-    const backend = plannerBackend();
-    const loaded =
-      backend === "drive"
-        ? await plannerDriveLoadMonth(monthKey)
-        : backend === "fs"
-          ? await plannerFsLoadMonth(monthKey)
-          : await plannerIdbLoadMonth(monthKey);
-    entry.data = loaded.data || {};
-    entry.fileId = loaded.fileId || null;
-  } catch (e) {
-    console.error("loadPlannerMonth failed", e);
-  }
+  // A failed load throws instead of looking like an empty month: painting on
+  // that would later overwrite the real one.
+  const loaded = await plannerReadMonth(monthKey);
+  if (plannerMonthCache[monthKey]) return plannerMonthCache[monthKey]; // loaded twice at once
+  const entry = { fileId: loaded.fileId, data: loaded.data, base: structuredClone(loaded.data), dirty: false };
   plannerMonthCache[monthKey] = entry;
   return entry;
+}
+
+function plannerReadMonth(monthKey) {
+  const backend = plannerBackend();
+  if (backend === "drive") return plannerDriveLoadMonth(monthKey);
+  if (backend === "fs") return plannerFsLoadMonth(monthKey);
+  return plannerIdbLoadMonth(monthKey);
+}
+
+/* ─── MERGING ─── A month file holds every day, so two devices painting
+   different days write the same file. Each save therefore re-reads the file
+   and changes only the slots and names changed here since `base`, the data as
+   this device last loaded or saved it. */
+function plannerMergeValues(base = {}, mine = {}, stored = {}) {
+  const merged = Object.assign({}, stored);
+  for (const key of new Set([...Object.keys(base), ...Object.keys(mine)])) {
+    if ((mine[key] || "") === (base[key] || "")) continue;
+    if (mine[key]) merged[key] = mine[key];
+    else delete merged[key];
+  }
+  return merged;
+}
+
+function plannerMergeMonth(base, mine, stored) {
+  const merged = {};
+  for (const dayKey of new Set([...Object.keys(stored), ...Object.keys(mine)])) {
+    const [b, m, s] = [base[dayKey] || {}, mine[dayKey] || {}, stored[dayKey] || {}];
+    merged[dayKey] = {
+      labels: plannerMergeValues(b.labels, m.labels, s.labels),
+      slots: plannerMergeValues(b.slots, m.slots, s.slots),
+    };
+  }
+  return merged;
+}
+
+async function plannerSaveMonth(monthKey, entry) {
+  const stored = await plannerReadMonth(monthKey);
+  entry.fileId = stored.fileId;
+  const mine = structuredClone(entry.data);
+  const merged = plannerMergeMonth(entry.base, mine, stored.data);
+
+  const backend = plannerBackend();
+  if (backend === "drive") await plannerDriveSaveMonth(monthKey, entry, merged);
+  else if (backend === "fs") await plannerFsSaveMonth(monthKey, merged);
+  else await plannerIdbSaveMonth(monthKey, merged);
+
+  // Keep what was painted while the save was running.
+  entry.data = plannerMergeMonth(mine, entry.data, merged);
+  entry.base = merged;
+  const openDay = plannerCurrentDayKey && plannerMonthCache[plannerCurrentDayKey.slice(0, 7)] === entry
+    ? entry.data[plannerCurrentDayKey]
+    : null;
+  if (openDay) plannerCurrentDayLabels = openDay.labels;
 }
 
 /* Creates monthEntry.data[dayKey] the first time a day is actually touched
@@ -438,23 +484,28 @@ function schedulePlannerSave(monthKey) {
    calBackToMonth()/handleSignoutClick() before those tear down state that a
    delayed timer would otherwise write against (same rationale as
    flushDriveSave() in drive.js). */
-async function flushPlannerSave() {
+function flushPlannerSave() {
   clearTimeout(plannerSaveTimer);
   plannerSaveTimer = null;
+  plannerSaveQueue = plannerSaveQueue.then(savePlannerMonths);
+  return plannerSaveQueue;
+}
+
+async function savePlannerMonths() {
   const keys = Array.from(plannerDirtyMonths);
   plannerDirtyMonths.clear();
   for (const monthKey of keys) {
     const entry = plannerMonthCache[monthKey];
     if (!entry) continue;
     try {
-      const backend = plannerBackend();
-      if (backend === "drive") await plannerDriveSaveMonth(monthKey, entry);
-      else if (backend === "fs") await plannerFsSaveMonth(monthKey, entry.data);
-      else await plannerIdbSaveMonth(monthKey, entry.data);
+      await plannerSaveMonth(monthKey, entry);
       entry.dirty = false;
     } catch (e) {
       console.error("flushPlannerSave failed for", monthKey, e);
-      plannerDirtyMonths.add(monthKey); // retry on the next debounce cycle
+      plannerDirtyMonths.add(monthKey);
+      setSyncStatus("error", t("planner.saveFailed"));
+      clearTimeout(plannerSaveTimer);
+      plannerSaveTimer = setTimeout(flushPlannerSave, 15000);
     }
   }
 }
@@ -596,7 +647,14 @@ async function renderPlanner(year, month, day) {
   container.innerHTML =
     '<div class="planner-loading">' + escapeHtml(t("planner.loading")) + "</div>";
 
-  const [lastLabels, monthEntry] = await Promise.all([loadPlannerLastLabels(), loadPlannerMonth(year, month)]);
+  let lastLabels, monthEntry;
+  try {
+    [lastLabels, monthEntry] = await Promise.all([loadPlannerLastLabels(), loadPlannerMonth(year, month)]);
+  } catch (e) {
+    console.error("renderPlanner load failed", e);
+    if (plannerCurrentDayKey === dayKey) showPlannerLoadError(container, () => renderPlanner(year, month, day));
+    return;
+  }
   if (plannerCurrentDayKey !== dayKey) return; // navigated to another day while loading
 
   const existingDayEntry = monthEntry.data[dayKey];
@@ -610,6 +668,15 @@ async function renderPlanner(year, month, day) {
 
   buildPlannerDom(container, monthEntry, dayKey, year, month, day, showImport);
   scrollPlannerToDefault();
+}
+
+function showPlannerLoadError(container, onRetry) {
+  container.innerHTML = '<div class="planner-loading">' + escapeHtml(t("planner.loadFailed")) + "</div>";
+  const retry = document.createElement("button");
+  retry.className = "btn btn-ghost";
+  retry.textContent = t("sync.retry");
+  retry.onclick = onRetry;
+  container.appendChild(retry);
 }
 
 function buildPlannerDom(container, monthEntry, dayKey, year, month, day, showImport) {
@@ -1041,7 +1108,14 @@ async function renderPlannerStats(scope, weekIndex) {
 
   listEl.innerHTML = '<div class="planner-loading">' + escapeHtml(t("planner.loading")) + "</div>";
   const token = ++plannerStatsToken;
-  const stats = await computePlannerStatsForDays(dayKeys);
+  let stats;
+  try {
+    stats = await computePlannerStatsForDays(dayKeys);
+  } catch (e) {
+    console.error("renderPlannerStats load failed", e);
+    if (token === plannerStatsToken) showPlannerLoadError(listEl, () => renderPlannerStats(scope, weekIndex));
+    return;
+  }
   if (token !== plannerStatsToken) return; // a newer stats request superseded this one
 
   renderPlannerStatsRows(stats);

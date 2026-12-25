@@ -46,7 +46,7 @@ async function claudeListLocalNotes(folderPath) {
       id: note.id,
       path: isDriveDocName(name) ? name : name + (note.ext || ".txt"),
       version: file ? String(file.lastModified) : note.modifiedTime,
-      read: async () => (file ? file.text() : note.body),
+      read: () => readLocalNodeBody(note),
     });
   }
   return files;

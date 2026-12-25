@@ -34,6 +34,17 @@ function isDriveDocName(name) {
   return DOC_EXT_REGEX.test(name);
 }
 
+/* Raw bytes of a note -> text. Older Korean Windows programs save .txt as
+   CP949; read as UTF-8 it turns to garbage, and the next save would make that
+   permanent. Text in neither encoding throws, so the note stays unopened. */
+function decodeNoteBytes(buffer) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(buffer);
+  } catch (e) {
+    return new TextDecoder("euc-kr", { fatal: true }).decode(buffer);
+  }
+}
+
 function stripDocExt(name) {
   return name.replace(DOC_EXT_REGEX, "");
 }
@@ -113,6 +124,15 @@ var LOCAL_HANDLES_STORE = "handles";
 var DRIVE_CACHE_DB_NAME = "andysnote-cache";
 var CACHE_TREE_STORE = "treeChildren"; // per-folder direct children lists
 var CACHE_DOC_STORE = "docContent"; // opened note bodies
+
+/* ─── RECOVERY STORE (js/recovery.js) ─── */
+var RECOVERY_DB_NAME = "andysnote-recovery";
+var DRAFT_STORE = "drafts"; // text of notes not saved yet
+var SYNC_RECORD_STORE = "syncRecords"; // state of both sides at the last bulk sync
+
+/* ─── DOCUMENT CONFLICTS (js/conflict.js) ─── */
+var DOC_CHECK_MS = 15000; // how often the open note is compared with its stored version
+var DRIVE_CLAIM_PROPERTY = "andysnoteClaim"; // Drive appProperties key, only visible to this app
 
 /* ─── THEMES ───────────────────────────────────────────────────────────────
    Single source of truth for every theme id — js/settings.js's swatch grid

@@ -114,25 +114,9 @@ async function createItem() {
         t("sync.folderCreated") + " \u00b7 " + formatTime(new Date()),
       );
     } else {
-      const { ext, mimeType } = docFileSpec(type);
+      const { ext } = docFileSpec(type);
       const fileName = buildStoredName(title, ext, new Date());
-      const created = await drivePost(
-        "https://www.googleapis.com/upload/drive/v3/files",
-        { name: fileName, mimeType, parents: [folderId] },
-        "",
-      );
-      const newNode = {
-        id: created.id,
-        name: fileName,
-        mimeType,
-        createdTime: new Date().toISOString(),
-        modifiedTime: new Date().toISOString(),
-        children: [],
-        loaded: true,
-      };
-      insertIntoTree(newNode, folderId);
-      syncFolderCache(folderId);
-      cachePutDoc(created.id, "", newNode.modifiedTime);
+      const newNode = await createDriveFile(fileName, folderId, "");
       expandedFolders.add(folderId);
       renderSidebar();
       await openDoc(newNode);

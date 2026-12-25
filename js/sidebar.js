@@ -311,7 +311,10 @@ function wireDragTarget(el, targetOrigin, targetParentId) {
     // targetParentId may be a thunk (e.g. the Drive root, whose id isn't
     // known until the tree loads) so it's resolved lazily at drop time.
     const parentId = typeof targetParentId === "function" ? targetParentId() : targetParentId;
-    handleTreeDrop(data, targetOrigin, parentId);
+    handleTreeDrop(data, targetOrigin, parentId).catch((e) => {
+      console.error("handleTreeDrop failed", e);
+      setSyncStatus("error", t("sync.moveFailed") + " · " + formatTime(new Date()));
+    });
   });
 }
 
@@ -365,6 +368,15 @@ function initSidebarContextMenu() {
    deleteLocalNote already handle removing descendants and closing the open
    editor if needed). */
 async function confirmAndDeleteNode(origin, id) {
+  try {
+    await askAndDeleteNode(origin, id);
+  } catch (e) {
+    console.error("delete failed", e);
+    setSyncStatus("error", t("sync.deleteFailed") + " · " + formatTime(new Date()));
+  }
+}
+
+async function askAndDeleteNode(origin, id) {
   if (origin === "drive") {
     const node = findNodeById(id, driveTree);
     if (!node) return;

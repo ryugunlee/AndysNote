@@ -35,6 +35,7 @@ let _richEl = null; // <div id="doc-body-rich">
 let richMode = false; // true only for Drive .md docs
 let toolbarVisible = true; // false only for Drive .txt docs
 let richPreviewMode = false; // true = read-only rendered view, no editing
+let editorLocked = false; // true = no edits at all: still loading, or taken over elsewhere (js/conflict.js)
 let _lineEls = [];
 let _lineMappings = [];
 let _focusedLine = -1; // which line index is currently rendered raw (has the caret)
@@ -56,6 +57,7 @@ function editorOpen(text, opts) {
   richMode = !!opts.rich;
   toolbarVisible = opts.toolbar !== false;
   richPreviewMode = false; // every doc opens in edit mode; user re-toggles preview per visit
+  editorLocked = !!opts.locked;
   markdownText = text || "";
   richResetUndoHistory();
 
@@ -70,7 +72,7 @@ function editorOpen(text, opts) {
     if (_plainEl) _plainEl.style.display = "none";
     if (_richEl) {
       _richEl.style.display = "";
-      _richEl.contentEditable = "true";
+      _richEl.contentEditable = String(!editorLocked);
       _richEl.classList.remove("rich-preview");
     }
     richRenderAll(-1);
@@ -78,12 +80,26 @@ function editorOpen(text, opts) {
     if (_richEl) _richEl.style.display = "none";
     if (_plainEl) {
       _plainEl.style.display = "";
+      _plainEl.readOnly = editorLocked;
       _plainEl.value = indentModeActive() ? applyIndentText(markdownText) : markdownText;
       autoResizePlainBody();
     }
   }
 
   updateWordCount();
+}
+
+function editorSetLocked(locked) {
+  editorLocked = locked;
+  if (_plainEl) _plainEl.readOnly = locked;
+  if (richMode && _richEl) {
+    if (locked) switchFocusedLine(-1);
+    _richEl.contentEditable = String(!locked && !richPreviewMode);
+  }
+}
+
+function isEditorReadOnly() {
+  return editorLocked || richPreviewMode;
 }
 
 /* #doc-body has no fixed height — like #doc-title (js/editor.js's
@@ -139,7 +155,7 @@ function editorGetSelection() {
    still holds exactly `expected`. Returns whether it was applied. */
 function editorReplaceRange(start, end, expected, text) {
   const el = richMode ? _richEl : _plainEl;
-  if (!el || !el.offsetParent || richPreviewMode) return false; // hidden or read-only
+  if (!el || !el.offsetParent || isEditorReadOnly()) return false; // hidden or read-only
   const current = richMode ? markdownText : plainRawText(el.value);
   if (current.slice(start, end) !== expected) return false;
   el.focus();
@@ -165,7 +181,7 @@ function editorSyncFromView() {
   autoResizePlainBody();
   updateWordCount();
   if (storageMode === "local" && currentFileId) scheduleLocalSave();
-  else if (driveAccessToken && currentFileId) scheduleDriveSave();
+  else if (currentFileId) scheduleDriveSave();
 }
 
 /* Indent mode, .txt / local notes only (never the rich .md editor — richMode
@@ -199,7 +215,7 @@ function stripIndentText(text) {
 }
 
 function plainHandleKeyDown(e) {
-  if (!indentModeActive()) return;
+  if (editorLocked || !indentModeActive()) return;
   const body = _plainEl;
 
   if (e.key === "Enter") {
@@ -255,7 +271,7 @@ function plainHandleCopy(e) {
 }
 
 function plainHandleCut(e) {
-  if (!indentModeActive()) return;
+  if (editorLocked || !indentModeActive()) return;
   const body = _plainEl;
   if (body.selectionStart === body.selectionEnd) return;
   const stripped = plainStripIndentFromSelection(body.selectionStart, body.selectionEnd, body.value);
@@ -322,7 +338,7 @@ function setRichPreviewMode(on) {
     switchFocusedLine(-1);
     _richEl.contentEditable = "false";
   } else {
-    _richEl.contentEditable = "true";
+    _richEl.contentEditable = String(!editorLocked);
   }
   _richEl.classList.toggle("rich-preview", richPreviewMode);
   setToolbarVisible(toolbarVisible && !richPreviewMode);
@@ -376,7 +392,7 @@ function wireEditorEvents() {
 }
 
 function richHandleClick(e) {
-  if (richPreviewMode) return; // read-only: no checklist toggling either
+  if (isEditorReadOnly()) return; // read-only: no checklist toggling either
   const box = e.target.closest(".md-checkbox");
   if (!box) return;
   e.preventDefault();
@@ -405,7 +421,7 @@ function updateToolbarActiveStates() {
 function scheduleRichChangeCallbacks() {
   updateWordCount();
   if (storageMode === "local" && currentFileId) scheduleLocalSave();
-  else if (driveAccessToken && currentFileId) scheduleDriveSave();
+  else if (currentFileId) scheduleDriveSave();
 }
 
 /* ─── Rich mode: line bookkeeping ─── */
@@ -569,7 +585,7 @@ function richGetSelectionOffsets() {
    paste, toolbar actions) — NOT for ordinary typing, which the browser
    handles natively (see richHandleInput). */
 function richApplyEdit(start, end, text, selStart, selEnd) {
-  if (richPreviewMode) return; // read-only view: refuse edits regardless of entry point
+  if (isEditorReadOnly()) return; // read-only view: refuse edits regardless of entry point
   richRecordUndoBoundary(null); // structural edits are always their own undo step
   markdownText = markdownText.slice(0, start) + text + markdownText.slice(end);
   scheduleRichChangeCallbacks();
@@ -634,7 +650,7 @@ function richRecordUndoBoundary(groupKey) {
 }
 
 function editorUndo() {
-  if (!richMode || _undoStack.length === 0) return;
+  if (!richMode || editorLocked || _undoStack.length === 0) return;
   const { start, end } = richGetSelectionOffsets();
   const entry = _undoStack.pop();
   _redoStack.push({ text: markdownText, start, end });
@@ -645,7 +661,7 @@ function editorUndo() {
 }
 
 function editorRedo() {
-  if (!richMode || _redoStack.length === 0) return;
+  if (!richMode || editorLocked || _redoStack.length === 0) return;
   const { start, end } = richGetSelectionOffsets();
   const entry = _redoStack.pop();
   _undoStack.push({ text: markdownText, start, end });
@@ -661,7 +677,7 @@ function editorRedo() {
    progress. The focused line is always exactly one plain text node (see
    renderer.js), so its container's textContent IS the raw line text. */
 function richHandleInput() {
-  if (!richMode || richPreviewMode || _focusedLine === -1) return;
+  if (!richMode || isEditorReadOnly() || _focusedLine === -1) return;
   const container = _lineEls[_focusedLine];
   if (!container) return;
   const lines = markdownText.split("\n");
@@ -677,7 +693,7 @@ function richHandleInput() {
    just a more robust way to own this specific key than relying on
    beforeinput's "insertParagraph" alone. */
 function richHandleKeyDown(e) {
-  if (!richMode || richPreviewMode) return;
+  if (!richMode || isEditorReadOnly()) return;
 
   const mod = e.ctrlKey || e.metaKey;
   if (mod && !e.altKey && e.key.toLowerCase() === "z") {
@@ -708,7 +724,7 @@ function richHandleKeyDown(e) {
 }
 
 function richHandleBeforeInput(e) {
-  if (!richMode || richPreviewMode) return;
+  if (!richMode || isEditorReadOnly()) return;
 
   if (e.inputType === "insertText" || e.inputType.startsWith("delete")) {
     const beyond = richSelectionBeyondFocusedLine();
@@ -806,7 +822,7 @@ function switchFocusedLine(idx) {
    already handled at mousedown). If it landed on a different line, swap
    which one renders raw vs. styled. */
 function richHandleSelectionChange() {
-  if (!richMode || richPreviewMode || !_richEl) return;
+  if (!richMode || isEditorReadOnly() || !_richEl) return;
   const sel = window.getSelection();
   if (!sel.rangeCount) return;
   const range = sel.getRangeAt(0);
@@ -845,7 +861,7 @@ function richHandleTouchStart() {
    handler's synchronous caret placement isn't needed there; the async
    richHandleSelectionChange path still converts the tapped line for us. */
 function richHandleMouseDown(e) {
-  if (!richMode || richPreviewMode) return; // let the browser do plain text selection
+  if (!richMode || isEditorReadOnly()) return; // let the browser do plain text selection
   if (Date.now() < _recentTouchUntil) return; // touch: let the browser handle it natively
   // Clicking a decorative, non-editable control (the checklist checkbox) is
   // a toggle action, not "start editing this line" — suppress the browser's

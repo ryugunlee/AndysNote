@@ -117,6 +117,7 @@ function beginInlineRename(nameEl, currentValue, onCommit) {
       await onCommit(val);
     } catch (e) {
       console.error("rename failed", e);
+      setSyncStatus("error", t("sync.renameFailed") + " · " + formatTime(new Date()));
       restore();
     }
   });

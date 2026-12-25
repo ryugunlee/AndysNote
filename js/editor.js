@@ -17,26 +17,73 @@
 
 /* ─── OPEN DOC ─── */
 async function openDoc(node, newTab = false) {
-  if (!driveAccessToken) return;
+  if (!driveAccessToken) {
+    setSyncStatus("error", t("sync.needSignIn"));
+    return;
+  }
   await flushDriveSave();
   await flushLocalSave();
   tabsLeaveCurrent();
   tabsEnter("drive", node.id, newTab, node);
   storageMode = "drive";
   currentFileId = node.id;
-  driveDirty = false;
-  localDirty = false;
-  docEdited = false;
+  const token = resetOpenDocState();
 
   document.getElementById("empty-state").classList.add("hidden");
   document.getElementById("writing-panel").classList.remove("hidden");
 
   renderSidebar(currentSearchValue());
   renderLocalNotes(currentSearchValue()); // drop the previous local row's highlight
+  renderDriveDocHeader(node);
 
+  // Only .md docs get the live Markdown renderer + formatting toolbar;
+  // .txt docs stay plain text, matching PRINCIPLE.md's storage rules.
+  const richMarkdown = /\.md$/i.test(node.name);
+  const editorOpts = { rich: richMarkdown, toolbar: richMarkdown };
+
+  if (await openFromDraft(editorOpts, token)) return;
+  if (token !== docOpenToken) return;
+
+  setSyncStatus("saving", t("sync.opening"));
+  const cached = await cacheGetDoc(node.id);
+  if (token !== docOpenToken) return;
+
+  try {
+    if (cached && typeof cached.text === "string") {
+      // Shown at once; checkOpenDoc then swaps in a newer version, if any.
+      docBase = { text: cached.text, version: cached.version };
+      editorOpen(cached.text, editorOpts);
+      tabsRestoreScroll();
+      setSyncStatus("saved", t("sync.opened") + " \u00b7 " + formatTime(new Date()));
+      await checkOpenDoc();
+    } else {
+      const stored = await driveReadStored(node.id, null);
+      if (token !== docOpenToken) return;
+      if (stored.deleted) {
+        setSyncStatus("error", t("conflict.deletedStatus"));
+        return;
+      }
+      docBase = stored;
+      cachePutDoc(node.id, stored.text, stored.version);
+      editorOpen(stored.text, editorOpts);
+      tabsRestoreScroll();
+      setSyncStatus("saved", t("sync.opened") + " \u00b7 " + formatTime(new Date()));
+    }
+  } catch (e) {
+    if (token !== docOpenToken) return;
+    console.error("openDoc error", e);
+    setSyncStatus("error", t("sync.openFailed") + " \u00b7 " + formatTime(new Date()), true);
+  }
+
+  updateWordCount();
+  autoResize(document.getElementById("doc-title"));
+}
+
+/* Title, folder and dates of the open Drive document. */
+function renderDriveDocHeader(node) {
   const parsedName = parseCreatedFromName(node.name);
-  const title = parsedName.cleanTitle;
-  document.getElementById("doc-title").value = title;
+  document.getElementById("doc-title").value = parsedName.cleanTitle;
+  autoResize(document.getElementById("doc-title"));
 
   const parentNode = findParentOf(node.id, driveTree);
   document.getElementById("meta-folder-name").textContent = parentNode
@@ -45,80 +92,59 @@ async function openDoc(node, newTab = false) {
 
   const created = parsedName.createdDate || (node.createdTime ? new Date(node.createdTime) : null);
   renderCreatedDateChip(created, async (newDate) => {
-    await renameDriveEntryName(node, { createdDate: newDate });
+    await renameDriveEntryName(findNodeById(node.id, driveTree) || node, { createdDate: newDate });
     renderSidebar(currentSearchValue());
   });
+  renderModifiedDate(node.modifiedTime);
+}
 
-  const modified = node.modifiedTime ? new Date(node.modifiedTime) : null;
-  document.getElementById("meta-modified-val").textContent = modified
-    ? modified.toLocaleDateString(localeTag(), {
+function renderModifiedDate(modifiedTime) {
+  document.getElementById("meta-modified-val").textContent = modifiedTime
+    ? new Date(modifiedTime).toLocaleDateString(localeTag(), {
         month: "short",
         day: "numeric",
         year: "numeric",
       })
     : "—";
+}
 
-  // Only .md docs get the live Markdown renderer + formatting toolbar;
-  // .txt docs stay plain text, matching PRINCIPLE.md's storage rules.
-  const richMarkdown = /\.md$/i.test(node.name);
-  const editorOpts = { rich: richMarkdown, toolbar: richMarkdown };
+/* ─── OPENING (shared by openDoc/openLocalNote) ─── */
 
-  if (tabsRestoreDraft(editorOpts)) {
-    autoResize(document.getElementById("doc-title"));
-    tabsRestoreScroll();
-    renderTabs();
-    return;
-  }
+/* Nothing is loaded yet, so nothing may be saved. Returns this open's token. */
+function resetOpenDocState() {
+  driveDirty = localDirty = docEdited = false;
+  docBase = null;
+  draftKey = null;
+  unlockDoc();
+  return ++docOpenToken;
+}
 
-  editorOpen("", editorOpts);
-  setSyncStatus("saving", t("sync.opening"));
-
-  let painted = false;
-  let paintedText = null;
-  const cached = await cacheGetDoc(node.id);
-  if (currentFileId !== node.id) return;
-  const cachedText =
-    cached && typeof cached.text === "string" ? cached.text : null;
-  const cachedIsFresh =
-    cachedText !== null &&
-    cached &&
-    cached.modifiedTime &&
-    node.modifiedTime &&
-    cached.modifiedTime === node.modifiedTime;
-
-  if (cachedText !== null) {
-    editorOpen(cachedText, editorOpts);
-    paintedText = cachedText;
-    tabsRestoreScroll();
-    painted = true;
-    setSyncStatus("saved", t("sync.opened") + " \u00b7 " + formatTime(new Date()));
-  }
-
-  if (cachedIsFresh) {
-    updateWordCount();
-    autoResize(document.getElementById("doc-title"));
-    return;
-  }
-
-  try {
-    const text = await driveGetFileText(node.id);
-    if (currentFileId !== node.id) return;
-    cachePutDoc(node.id, text, node.modifiedTime);
-    const unedited = !painted || editorGetText() === paintedText;
-    if (unedited && text !== editorGetText()) {
-      editorOpen(text, editorOpts);
-      if (!painted) tabsRestoreScroll();
+/* Unsaved text comes before the stored version: from the tab, or left behind
+   by a crash. Until then the editor is empty and takes no input. */
+async function openFromDraft(editorOpts, token) {
+  let restored = tabsRestoreDraft(editorOpts, "tabs.unsaved");
+  if (!restored) {
+    editorOpen("", { ...editorOpts, locked: true });
+    const draft = await findDraft(docKey(storageMode, currentFileId));
+    if (token !== docOpenToken) return true;
+    if (draft) {
+      activeTab().draft = draft;
+      restored = tabsRestoreDraft(editorOpts, "tabs.recovered");
     }
-    setSyncStatus("saved", t("sync.opened") + " \u00b7 " + formatTime(new Date()));
-  } catch (e) {
-    if (currentFileId !== node.id) return;
-    console.error("openDoc error", e);
-    if (!painted)
-      setSyncStatus("error", t("sync.openFailed") + " \u00b7 " + formatTime(new Date()), true);
   }
-
-  updateWordCount();
+  if (!restored) return false;
   autoResize(document.getElementById("doc-title"));
+  tabsRestoreScroll();
+  renderTabs();
+  return true;
+}
+
+function closeOpenDoc() {
+  const tab = activeTab();
+  if (tab) openTabs.splice(openTabs.indexOf(tab), 1);
+  showEmptyState();
+  renderSidebar(currentSearchValue());
+  renderLocalNotes(currentSearchValue());
 }
 
 /* ─── SET BODY ─── */
@@ -332,7 +358,11 @@ function showEmptyState() {
   document.getElementById("empty-state").classList.remove("hidden");
   document.getElementById("writing-panel").classList.add("hidden");
   currentFileId = null;
-  docEdited = false;
+  clearTimeout(driveSaveTimer);
+  clearTimeout(localSaveTimer);
+  driveSaveTimer = localSaveTimer = null;
+  clearTimeout(draftTimer);
+  resetOpenDocState();
   renderTabs();
 }
 

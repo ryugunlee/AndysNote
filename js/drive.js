@@ -55,7 +55,7 @@ async function drivePost(url, metadata, textContent = null) {
       textContent,
       `--${boundary}--`,
     ].join("\r\n");
-    const r = await driveFetch(url + "?uploadType=multipart", {
+    const r = await driveFetch(url + "?uploadType=multipart&fields=id,md5Checksum,modifiedTime", {
       method: "POST",
       headers: { "Content-Type": `multipart/related; boundary=${boundary}` },
       body,
@@ -72,12 +72,40 @@ async function drivePost(url, metadata, textContent = null) {
 async function driveGetFileText(fileId) {
   const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`);
   if (!r.ok) throw new Error("fetch content failed: " + r.status);
-  return r.text();
+  return decodeNoteBytes(await r.arrayBuffer());
+}
+
+/* The stored version of a document, for js/conflict.js. The text is only
+   downloaded when the file is no longer the one `base` came from. */
+async function driveReadStored(fileId, base) {
+  const fields = "name,md5Checksum,modifiedTime,trashed,appProperties,parents";
+  const r = await driveFetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=${fields}`);
+  if (r.status === 404) return { deleted: true };
+  if (!r.ok) throw new Error("read file state failed: " + r.status);
+  const file = await r.json();
+  if (file.trashed) return { deleted: true };
+  const unchanged = base && base.version && base.version === file.md5Checksum;
+  return {
+    text: unchanged ? base.text : await driveGetFileText(fileId),
+    version: file.md5Checksum,
+    claim: (file.appProperties && file.appProperties[DRIVE_CLAIM_PROPERTY]) || null,
+    name: file.name,
+    modifiedTime: file.modifiedTime,
+    parentId: file.parents && file.parents[0],
+  };
+}
+
+/* Marks the file as being written on this device from now on; whoever else
+   has it open sees the mark change and locks (js/conflict.js). */
+async function driveClaimDoc(fileId) {
+  const claim = crypto.randomUUID();
+  await drivePatchMetadata(fileId, { appProperties: { [DRIVE_CLAIM_PROPERTY]: claim } });
+  return claim;
 }
 
 async function drivePatch(fileId, textContent) {
   const r = await driveFetch(
-    `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media`,
+    `https://www.googleapis.com/upload/drive/v3/files/${fileId}?uploadType=media&fields=id,md5Checksum,modifiedTime`,
     {
       method: "PATCH",
       headers: { "Content-Type": "text/plain; charset=utf-8" },
@@ -182,6 +210,9 @@ async function deleteDriveNode(node) {
   const parent = findParentOf(node.id, driveTree);
   const parentId = parent ? parent.id : andysNoteRootId;
   await driveTrashFile(node.id);
+  for (const tab of openTabs) {
+    if (tab.mode === "drive" && driveNodeContains(node, tab.id)) deleteDraft(docKey("drive", tab.id));
+  }
   removeFromTree(node.id);
   syncFolderCache(parentId);
   if (currentFileId && driveNodeContains(node, currentFileId)) {
@@ -220,7 +251,7 @@ async function driveListChildren(parentId) {
     const params = {
       q: `'${parentId}' in parents and trashed=false`,
       fields:
-        "nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,size)",
+        "nextPageToken,files(id,name,mimeType,createdTime,modifiedTime,size,md5Checksum)",
       pageSize: 200,
       orderBy: "name",
     };
@@ -284,6 +315,8 @@ function driveNodeFrom(item) {
     mimeType: item.mimeType,
     createdTime: item.createdTime,
     modifiedTime: item.modifiedTime,
+    size: item.size,
+    md5Checksum: item.md5Checksum,
     children: [],
     loaded: item.mimeType !== FOLDER_MIME,
   };
@@ -361,6 +394,36 @@ async function loadEntireTree() {
   } finally {
     driveFullLoadPromise = null;
   }
+}
+
+/* Lists one folder's direct children again (js/sync.js matches by name). */
+async function reloadFolder(folderId) {
+  const fresh = await loadChildrenShallow(folderId);
+  if (folderId === andysNoteRootId) {
+    driveTree = mergeChildren(driveTree, fresh);
+    return;
+  }
+  const node = findNodeById(folderId, driveTree);
+  node.children = mergeChildren(node.children, fresh);
+  node.loaded = true;
+}
+
+/* Lists every folder again even if it was loaded before, so files made or
+   changed on other devices since then are seen. Throws unless all of it loads. */
+async function reloadEntireTree() {
+  if (driveFullLoadPromise) await driveFullLoadPromise;
+  await reloadFolder(andysNoteRootId);
+  const markUnloaded = (nodes) => {
+    for (const n of nodes) {
+      if (n.mimeType !== FOLDER_MIME) continue;
+      n.loaded = false;
+      markUnloaded(n.children);
+    }
+  };
+  markUnloaded(driveTree);
+  driveTreeFullyLoaded = false;
+  await loadEntireTree();
+  if (!driveTreeFullyLoaded) throw new Error("Drive tree incomplete");
 }
 
 /* Persist a folder's current in-memory children to the cache. Call after a
@@ -476,20 +539,24 @@ async function findOrCreateAndysNoteRoot() {
 
 /* ─── SAVE DOC ─── */
 function saveDoc() {
+  if (!currentFileId) return;
   if (storageMode === "local") {
-    if (!currentFileId) return;
     clearTimeout(localSaveTimer);
     saveLocalNow();
-    return;
+  } else {
+    clearTimeout(driveSaveTimer);
+    saveToDriveNow();
   }
-  if (!currentFileId || !driveAccessToken) return;
-  clearTimeout(driveSaveTimer);
-  saveToDriveNow();
 }
 
 function scheduleDriveSave() {
-  if (!driveAccessToken || !currentFileId) return;
+  if (!currentFileId) return;
   docEdited = true;
+  scheduleDraft();
+  if (!driveAccessToken) {
+    setSyncStatus("error", t("sync.signInToSave"));
+    return;
+  }
   if (!getSetting("behavior.autoSave") || !getSetting("behavior.driveSync"))
     return;
   driveDirty = true;
@@ -501,7 +568,8 @@ function scheduleDriveSave() {
 /* Flush a pending Drive autosave before switching documents so a delayed
    timer can never patch the wrong file after currentFileId has changed.
    Only writes when the open doc is actually dirty — browsing/reading notes
-   must not trigger a wasteful PATCH on every navigation. */
+   must not trigger a wasteful PATCH on every navigation. Also waits for a
+   save already running (or its conflict question) to finish. */
 async function flushDriveSave() {
   if (driveSaveTimer) {
     clearTimeout(driveSaveTimer);
@@ -509,30 +577,47 @@ async function flushDriveSave() {
   }
   if (storageMode === "drive" && currentFileId && driveAccessToken && driveDirty)
     await saveToDriveNow();
+  else await docSaveQueue;
 }
 
-async function saveToDriveNow() {
-  if (!driveAccessToken || !currentFileId) return;
+function saveToDriveNow() {
+  return queueDocSave(saveToDriveOnce);
+}
+
+async function saveToDriveOnce() {
+  if (storageMode !== "drive" || !currentFileId || !docBase || docLocked) return;
+  if (!driveAccessToken) {
+    setSyncStatus("error", t("sync.signInToSave"));
+    return;
+  }
   try {
     setSyncStatus("saving", t("sync.saving"));
-    const text = editorGetText();
+    const node = openDriveNode();
+    const typedTitle = () => document.getElementById("doc-title").value.trim() || t("editor.titlePlaceholder");
+    const isRenamed = () => node && parseCreatedFromName(node.name).cleanTitle !== typedTitle();
+    if (editorGetText() !== docBase.text || isRenamed()) {
+      if (!(await docReadyToSave())) return;
+    }
     const savedId = currentFileId;
-    const node = findNodeById(savedId, driveTree);
-    const newTitle = document.getElementById("doc-title").value.trim() || t("editor.titlePlaceholder");
-    if (node && parseCreatedFromName(node.name).cleanTitle !== newTitle) {
+    const text = editorGetText();
+    const newTitle = typedTitle();
+    if (isRenamed()) {
       await renameDriveEntryName(node, { title: newTitle });
       renderSidebar(currentSearchValue());
     }
-    await drivePatch(savedId, text);
-    // Update cached modifiedTime + persist the new body so re-opening is instant.
-    const stamp = new Date().toISOString();
-    if (node) {
-      node.modifiedTime = stamp;
-      node.size = text.length;
+    if (text !== docBase.text) {
+      const saved = await drivePatch(savedId, text);
+      if (node) {
+        node.modifiedTime = saved.modifiedTime;
+        node.md5Checksum = saved.md5Checksum;
+        node.size = text.length;
+      }
+      cachePutDoc(savedId, text, saved.md5Checksum);
+      if (currentFileId !== savedId) return; // deleted or signed out meanwhile
+      docBase = { text, version: saved.md5Checksum, claim: docBase.claim };
+      broadcastDoc(false);
     }
-    cachePutDoc(savedId, text, stamp);
-    if (isOpenDocSavedAs(savedId, [newTitle], text)) driveDirty = docEdited = false;
-    setSyncStatus("saved", t("sync.saved") + " \u00b7 " + formatTime(new Date()));
+    docSaved([newTitle], text);
   } catch (e) {
     console.error("saveToDriveNow error", e);
     setSyncStatus(
@@ -543,8 +628,51 @@ async function saveToDriveNow() {
   }
 }
 
+/* The open document's tree node. A document in a folder that isn't loaded
+   (yet) is only known to its tab. */
+function openDriveNode() {
+  const tab = activeTab();
+  return findNodeById(currentFileId, driveTree) || (tab && tab.node);
+}
+
+/* js/conflict.js put the stored version into the editor. */
+function driveStoredAdopted(fileId, stored) {
+  cachePutDoc(fileId, stored.text, stored.version);
+  const node = openDriveNode();
+  if (!node) return;
+  node.name = stored.name;
+  node.modifiedTime = stored.modifiedTime;
+  node.md5Checksum = stored.version;
+  renderDriveDocHeader(node);
+  renderSidebar(currentSearchValue());
+}
+
+/* Saves the editor's text as a new document next to the original and goes on
+   writing there. */
+async function driveMoveOpenDocToCopy(title, stored) {
+  const original = openDriveNode();
+  const ext = isRichMarkdownActive() ? ".md" : ".txt";
+  const parsed = original ? parseCreatedFromName(original.name) : {};
+  const created = parsed.createdDate || (original && original.createdTime ? new Date(original.createdTime) : new Date());
+  const parentId = stored.parentId || andysNoteRootId; // a deleted note's folder may be gone too
+  const siblings = new Set((await driveListChildren(parentId)).map((f) => f.name));
+  let name = buildStoredName(title, ext, created);
+  for (let n = 2; siblings.has(name); n++) name = buildStoredName(`${title} (${n})`, ext, created);
+  const text = editorGetText();
+  const node = await createDriveFile(name, parentId, text);
+  continueInCopy(node.id, node, { text, version: node.md5Checksum, claim: null });
+  if (stored.deleted && original) removeFromTree(original.id);
+  renderDriveDocHeader(node);
+  renderSidebar(currentSearchValue());
+}
+
+/* The status bar's Retry button. A note that never loaded is opened again —
+   saving it would write the empty editor over the real text. */
 function retryDriveSave() {
-  if (storageMode === "local" && currentFileId) {
+  if (currentFileId && !docBase) {
+    if (storageMode === "local") openLocalNote(currentFileId);
+    else openDoc(openDriveNode());
+  } else if (storageMode === "local" && currentFileId) {
     saveLocalNow();
   } else if (currentFileId && driveAccessToken) {
     saveToDriveNow();

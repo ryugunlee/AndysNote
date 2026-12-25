@@ -1,14 +1,14 @@
-/* ─── BULK SYNC (Drive <-> local, one-shot, same-name-overwrites) ──────────
+/* ─── BULK SYNC (Drive <-> local, one-shot) ─────────────────────────────────
    Orchestrates the two backends (js/drive.js primitives, js/local.js
    primitives) into a one-time bulk copy in either direction — "드라이브로
    보내기" (local -> Drive) and "드라이브에서 가져오기" (Drive -> local).
    Neither drive.js nor local.js is touched structurally; this file only
-   walks both trees and calls their existing primitives. See docs plan for
-   the full design rationale.
+   walks both trees and calls their existing primitives.
 
-   Scope (confirmed with the user): additive + overwrite-on-name-collision
-   only. Items that exist only in the destination are never touched or
-   deleted — this is not a mirror/dedup sync. */
+   Scope (confirmed with the user): additive only. Items that exist only in
+   the destination are never touched or deleted. A same-named note is
+   overwritten when the copy is newer or adds to it, and left alone when that
+   would bring back an old version or drop text (see bulkDecision). */
 
 /* Both sides must be reachable first: without the real folder, notes would go
    into browser storage the user can't see. Runs on a click, so it may show
@@ -29,12 +29,78 @@ async function bulkSyncReady() {
   return !bulkSyncInProgress;
 }
 
-/* The open note may just have been overwritten — show the new text. */
-async function reopenAfterBulkSync(mode) {
-  if (!currentFileId || storageMode !== mode) return;
-  if (mode === "local") return openLocalNote(currentFileId);
-  const node = findNodeById(currentFileId, driveTree);
-  if (node) await openDoc(node);
+/* ─── OVERWRITE OR NOT ─── */
+
+async function bulkTextHash(text) {
+  const bytes = new TextEncoder().encode(text.replace(/\r\n/g, "\n"));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* Whether every line of `part` is still in `whole`, in order. A line counts as
+   still there when only words were added to it (its last word may have been
+   finished: "안녕하" -> "안녕하세요"). */
+function containsAllText(whole, part) {
+  const lines = (text) =>
+    text.normalize("NFC").split(/\r?\n/).map((line) => line.split(/\s+/).filter(Boolean)).filter((words) => words.length);
+  const lineContains = (words, wanted) => {
+    let i = 0;
+    for (const word of words) {
+      const isLast = i === wanted.length - 1;
+      if (word === wanted[i] || (isLast && word.startsWith(wanted[i]))) i++;
+      if (i === wanted.length) return true;
+    }
+    return false;
+  };
+  const wanted = lines(part);
+  let i = 0;
+  for (const words of lines(whole)) {
+    if (i < wanted.length && lineContains(words, wanted[i])) i++;
+  }
+  return i === wanted.length;
+}
+
+/* `record` is what both sides held after the last sync, if there was one.
+     "same"       nothing to do
+     "overwrite"  only the source changed, or it holds everything the
+                  destination has plus more
+     "older"      the source is the old version: leave the destination
+     "both"       each side has text the other lacks: leave it, tell the user */
+async function bulkDecision(source, destination, record) {
+  const [sourceHash, destinationHash] = await Promise.all([bulkTextHash(source), bulkTextHash(destination)]);
+  if (sourceHash === destinationHash) return "same";
+  if (!source.trim()) return "older"; // never empty a note
+  if (record && record.hash === destinationHash) return "overwrite";
+  if (record && record.hash === sourceHash) return "older";
+  if (containsAllText(source, destination)) return "overwrite";
+  if (containsAllText(destination, source)) return "older";
+  return "both";
+}
+
+/* What happened to the notes that weren't simply copied. `ask`: a single
+   dragged note, where the user can decide on the spot. */
+function newBulkReport(ask = false) {
+  return { ask, older: 0, skipped: [], failed: [] };
+}
+
+function bulkMayOverwrite(decision, name, report) {
+  if (decision === "overwrite") return true;
+  if (report.ask) return confirm(t("sync.confirmOverwrite").replace("{name}", name));
+  if (decision === "older") report.older++;
+  else report.skipped.push(name);
+  return false;
+}
+
+function showBulkReport(report, doneText) {
+  const older = report.older ? " · " + t("sync.keptNewer").replace("{n}", report.older) : "";
+  setSyncStatus(report.failed.length ? "error" : "saved", doneText + older + " · " + formatTime(new Date()));
+  const list = (names) => names.slice(0, 10).join("\n") + (names.length > 10 ? "\n…" : "");
+  const parts = [];
+  if (report.skipped.length)
+    parts.push(t("sync.skippedList").replace("{n}", report.skipped.length) + "\n" + list(report.skipped));
+  if (report.failed.length)
+    parts.push(t("sync.failedList").replace("{n}", report.failed.length) + "\n" + list(report.failed));
+  if (parts.length) alert(parts.join("\n\n"));
 }
 
 /* ─── PUSH: local -> Drive ─── */
@@ -47,42 +113,67 @@ async function syncPushToDrive() {
   try {
     await flushLocalSave();
     await flushDriveSave();
-    // Folders not loaded yet would look empty, and every note in them would be
-    // created a second time instead of overwritten.
-    await loadEntireTree();
-    if (!driveTreeFullyLoaded) throw new Error("Drive tree incomplete");
-    await pushNodesToDrive(getLocalRootNodes(), andysNoteRootId);
-    await reopenAfterBulkSync("drive");
+    // Folders not listed (or listed long ago) would look empty, and notes in
+    // them would be created a second time instead of matched by name.
+    await reloadEntireTree();
+    await rescanLocalFolder();
+    const report = newBulkReport();
+    await pushNodesToDrive(getLocalRootNodes(), andysNoteRootId, report);
+    await checkOpenDoc();
     renderSidebar(currentSearchValue());
-    setSyncStatus("saved", t("sync.pushDone") + " · " + formatTime(new Date()));
+    showBulkReport(report, t("sync.pushDone"));
   } catch (e) {
     console.error("syncPushToDrive failed", e);
-    setSyncStatus("error", t("sync.pushFailed"), true);
+    setSyncStatus("error", t("sync.pushFailed"));
   } finally {
     bulkSyncInProgress = false;
   }
 }
 
-async function pushNodesToDrive(localChildren, driveParentId) {
+async function pushNodesToDrive(localChildren, driveParentId, report) {
   for (const node of localChildren) {
     try {
       if (node.type === "folder") {
         const driveFolderId = await findOrCreateDriveFolder(node.title, driveParentId);
-        await pushNodesToDrive(getLocalChildren(node.id), driveFolderId);
+        await pushNodesToDrive(getLocalChildren(node.id), driveFolderId, report);
       } else {
-        const name = node.name || buildStoredName(node.title, node.ext || ".txt", new Date(node.createdTime));
-        const body = await readLocalNodeBody(node);
-        const existing = findDriveChildByName(driveParentId, name);
-        if (existing) {
-          await drivePatch(existing.id, body);
-          existing.modifiedTime = new Date().toISOString();
-          cachePutDoc(existing.id, body, existing.modifiedTime);
-        } else await createDriveFile(name, driveParentId, body);
+        await pushNoteToDrive(node, driveParentId, report);
       }
     } catch (e) {
       console.error("pushNodesToDrive item failed (continuing)", node, e);
+      report.failed.push(node.title);
     }
   }
+}
+
+async function pushNoteToDrive(node, driveParentId, report) {
+  const name = node.name || buildStoredName(node.title, node.ext || ".txt", new Date(node.createdTime));
+  const body = await readLocalNodeBody(node);
+  const hash = await bulkTextHash(body);
+  const matches = getDriveChildrenArray(driveParentId).filter((n) => n.name === name && n.mimeType !== FOLDER_MIME);
+  if (!matches.length) {
+    const created = await createDriveFile(name, driveParentId, body);
+    await putSyncRecord(syncRecordKey(created.id, node), hash, created.md5Checksum);
+    return;
+  }
+  if (matches.length > 1) {
+    report.skipped.push(node.title); // Drive allows equal names: no telling which one is meant
+    return;
+  }
+  const existing = matches[0];
+  const key = syncRecordKey(existing.id, node);
+  const record = await getSyncRecord(key);
+  if (record && record.hash === hash && record.md5 === existing.md5Checksum) return;
+
+  const decision = await bulkDecision(body, await driveGetFileText(existing.id), record);
+  if (decision !== "same") {
+    if (!bulkMayOverwrite(decision, node.title, report)) return;
+    const saved = await drivePatch(existing.id, body);
+    existing.modifiedTime = saved.modifiedTime;
+    existing.md5Checksum = saved.md5Checksum;
+    cachePutDoc(existing.id, body, saved.md5Checksum);
+  }
+  await putSyncRecord(key, hash, existing.md5Checksum);
 }
 
 /* ─── PULL: Drive -> local ─── */
@@ -95,33 +186,64 @@ async function syncPullFromDrive() {
   try {
     await flushLocalSave();
     await flushDriveSave();
-    await loadEntireTree();
-    await pullNodesToLocal(driveTree, null);
-    await reopenAfterBulkSync("local");
+    await reloadEntireTree();
+    await rescanLocalFolder();
+    const report = newBulkReport();
+    const documents = driveTree.filter((n) => !(n.mimeType === FOLDER_MIME && n.name === PLANNER_FOLDER_NAME));
+    await pullNodesToLocal(documents, null, report);
+    await checkOpenDoc();
     renderLocalNotes(currentSearchValue());
-    setSyncStatus("saved", t("sync.pullDone") + " · " + formatTime(new Date()));
+    showBulkReport(report, t("sync.pullDone"));
   } catch (e) {
     console.error("syncPullFromDrive failed", e);
-    setSyncStatus("error", t("sync.pullFailed"), true);
+    setSyncStatus("error", t("sync.pullFailed"));
   } finally {
     bulkSyncInProgress = false;
   }
 }
 
-async function pullNodesToLocal(driveChildren, localParentId) {
+async function pullNodesToLocal(driveChildren, localParentId, report) {
+  const seen = new Set();
   for (const node of driveChildren) {
     try {
       if (node.mimeType === FOLDER_MIME) {
         const localFolderId = await findOrCreateLocalFolder(node.name, localParentId);
-        await pullNodesToLocal(node.children, localFolderId);
+        await pullNodesToLocal(node.children, localFolderId, report);
       } else if (isDriveDocName(node.name)) {
-        const text = await driveGetFileText(node.id);
-        await writeLocalFileOverwrite(node.name, localParentId, text);
+        // Drive allows equal names in one folder, a real folder doesn't.
+        if (seen.has(node.name)) report.skipped.push(parseCreatedFromName(node.name).cleanTitle);
+        else await pullNoteToLocal(node, localParentId, report);
+        seen.add(node.name);
       }
     } catch (e) {
       console.error("pullNodesToLocal item failed (continuing)", node, e);
+      report.failed.push(parseCreatedFromName(node.name).cleanTitle);
     }
   }
+}
+
+/* Returns whether the local note now holds Drive's text because of this call. */
+async function pullNoteToLocal(node, localParentId, report) {
+  let local = await findLocalNote(node.name, localParentId);
+  const localText = local && (await readLocalNodeBody(local));
+  if (local) {
+    const record = await getSyncRecord(syncRecordKey(node.id, local));
+    if (record && record.md5 === node.md5Checksum && record.hash === (await bulkTextHash(localText))) return false;
+  }
+  const text = await driveGetFileText(node.id);
+  let decision = "overwrite";
+  if (local) {
+    decision = await bulkDecision(text, localText, await getSyncRecord(syncRecordKey(node.id, local)));
+    if (decision === "overwrite" || (decision !== "same" && bulkMayOverwrite(decision, local.title, report))) {
+      await writeLocalNodeBody(local, text);
+    } else if (decision !== "same") {
+      return false;
+    }
+  } else {
+    local = await addPulledNote(node.name, localParentId, text);
+  }
+  await putSyncRecord(syncRecordKey(node.id, local), await bulkTextHash(text), node.md5Checksum);
+  return decision !== "same";
 }
 
 /* ─── STARTUP CHECK: Drive newer than the local folder ─────────────────────
@@ -130,7 +252,7 @@ async function pullNodesToLocal(driveChildren, localParentId) {
    session. A Drive doc counts as "newer" when it's missing locally, or when
    Drive's modifiedTime is later AND the text actually differs (a later
    timestamp alone happens every time a local note is pushed to Drive).
-   Pulling never overwrites a local file edited after the check ran. */
+   Pulling follows the same overwrite rules as the bulk sync above. */
 
 async function maybeCheckDriveNewer() {
   if (driveNewerChecked || !isLocalFirst()) return;
@@ -138,6 +260,7 @@ async function maybeCheckDriveNewer() {
   driveNewerChecked = true;
   try {
     await loadEntireTree();
+    if (!driveTreeFullyLoaded) return;
     driveNewerCandidates = [];
     await collectDriveNewer(driveTree, [], null);
     if (driveNewerCandidates.length) showDriveNewerNotice(driveNewerCandidates.length);
@@ -165,9 +288,13 @@ async function collectDriveNewer(driveChildren, path, localParentId) {
         ? null
         : getLocalChildren(localParentId).find((n) => n.type === "note" && n.name === node.name);
     if (local && new Date(node.modifiedTime) <= new Date(local.modifiedTime)) continue;
-    const text = await driveGetFileText(node.id);
-    if (local && text === (await readLocalNodeBody(local))) continue;
-    driveNewerCandidates.push({ path, name: node.name, text, driveModified: node.modifiedTime });
+    if (local) {
+      const record = await getSyncRecord(syncRecordKey(node.id, local));
+      if (record && record.md5 === node.md5Checksum) continue; // Drive hasn't changed since the last sync
+      const decision = await bulkDecision(await driveGetFileText(node.id), await readLocalNodeBody(local), record);
+      if (decision === "same" || decision === "older") continue;
+    }
+    driveNewerCandidates.push({ path, node });
   }
 }
 
@@ -186,22 +313,19 @@ async function pullDriveNewer() {
   if (bulkSyncInProgress) return;
   bulkSyncInProgress = true;
   setSyncStatus("saving", t("sync.pulling"));
-  await flushLocalSave();
-  const openNode = storageMode === "local" ? localNotes.find((n) => n.id === currentFileId) : null;
   let pulled = 0;
+  const report = newBulkReport();
   try {
-    for (const c of driveNewerCandidates) {
+    await flushLocalSave();
+    for (const { path, node } of driveNewerCandidates) {
       let parentId = null;
-      for (const folderName of c.path) parentId = await findOrCreateLocalFolder(folderName, parentId);
-      const local = getLocalChildren(parentId).find((n) => n.type === "note" && n.name === c.name);
-      if (local && new Date(local.modifiedTime) > new Date(c.driveModified)) continue;
-      await writeLocalFileOverwrite(c.name, parentId, c.text);
-      pulled++;
+      for (const folderName of path) parentId = await findOrCreateLocalFolder(folderName, parentId);
+      if (await pullNoteToLocal(node, parentId, report)) pulled++;
     }
     driveNewerCandidates = [];
+    await checkOpenDoc();
     renderLocalNotes(currentSearchValue());
-    if (openNode && storageMode === "local" && currentFileId === openNode.id) await openLocalNote(openNode.id);
-    setSyncStatus("saved", t("sync.driveNewerPulled").replace("{n}", pulled) + " · " + formatTime(new Date()));
+    showBulkReport(report, t("sync.driveNewerPulled").replace("{n}", pulled));
   } catch (e) {
     console.error("pullDriveNewer failed", e);
     setSyncStatus("error", t("sync.pullFailed"));
@@ -218,13 +342,19 @@ async function pullDriveNewer() {
    so folders still copy recursively for free. */
 async function copyLocalNodeToDrive(node, targetDriveParentId) {
   try {
-    await pushNodesToDrive([node], targetDriveParentId);
+    await flushLocalSave();
+    // Names are matched against what is in the target now, not when last listed.
+    if (node.type === "note") await reloadFolder(targetDriveParentId);
+    else await reloadEntireTree();
+    const report = newBulkReport(node.type === "note");
+    await pushNodesToDrive([node], targetDriveParentId, report);
+    await checkOpenDoc();
     // Expand the destination so the copy is actually visible — otherwise a
     // copy into a collapsed folder looks like nothing happened, and unlike a
     // same-tree move there's no item disappearing elsewhere to hint it worked.
     if (targetDriveParentId !== andysNoteRootId) expandedFolders.add(targetDriveParentId);
     renderSidebar(currentSearchValue());
-    setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
+    showBulkReport(report, t("sync.copyDone"));
   } catch (e) {
     console.error("copyLocalNodeToDrive failed", e);
     setSyncStatus("error", t("sync.saveFailed"), true);
@@ -233,13 +363,21 @@ async function copyLocalNodeToDrive(node, targetDriveParentId) {
 
 async function copyDriveNodeToLocal(node, targetLocalParentId) {
   try {
-    // Folders can still have unloaded (lazy) subfolders — load the whole
-    // subtree first so the recursive copy below doesn't miss anything.
-    await deepLoadNodes([node]);
-    await pullNodesToLocal([node], targetLocalParentId);
+    await flushDriveSave();
+    await flushLocalSave();
+    // Folders can still have unloaded (lazy) subfolders, and a listed note may
+    // have changed since — list again so the copy below doesn't miss anything.
+    const parent = findParentOf(node.id, driveTree);
+    if (node.mimeType === FOLDER_MIME) await reloadEntireTree();
+    else await reloadFolder(parent ? parent.id : andysNoteRootId);
+    node = findNodeById(node.id, driveTree);
+    if (!node) throw new Error("deleted on Drive");
+    const report = newBulkReport(node.mimeType !== FOLDER_MIME);
+    await pullNodesToLocal([node], targetLocalParentId, report);
+    await checkOpenDoc();
     if (targetLocalParentId !== null) localExpandedFolders.add(targetLocalParentId);
     renderLocalNotes(currentSearchValue());
-    setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
+    showBulkReport(report, t("sync.copyDone"));
   } catch (e) {
     console.error("copyDriveNodeToLocal failed", e);
     setSyncStatus("error", t("sync.saveFailed"), true);
@@ -260,10 +398,6 @@ function getDriveChildrenArray(parentId) {
     return null;
   }
   return find(driveTree) || [];
-}
-
-function findDriveChildByName(parentId, name) {
-  return getDriveChildrenArray(parentId).find((n) => n.name === name) || null;
 }
 
 async function findOrCreateDriveFolder(name, parentId) {
@@ -303,14 +437,16 @@ async function createDriveFile(name, parentId, body) {
     name,
     mimeType,
     createdTime: new Date().toISOString(),
-    modifiedTime: new Date().toISOString(),
+    modifiedTime: created.modifiedTime,
+    md5Checksum: created.md5Checksum,
+    size: body.length,
     children: [],
     loaded: true,
   };
   insertIntoTree(node, parentId);
   syncFolderCache(parentId);
-  cachePutDoc(created.id, body, node.modifiedTime);
-  return node.id;
+  cachePutDoc(created.id, body, created.md5Checksum);
+  return node;
 }
 
 /* ─── Local-side helpers (find-or-create/overwrite; works for both the
@@ -318,9 +454,10 @@ async function createDriveFile(name, parentId, body) {
    dual-backend comment for why the branch has to happen per-call rather
    than once). ─── */
 async function readLocalNodeBody(node) {
-  if (node.body !== undefined) return node.body;
-  if (node.handle) return node.handle.getFile().then((f) => f.text());
-  return "";
+  if (!node.handle) return node.body || "";
+  // Always from disk: other programs may have changed it since it was opened.
+  const file = await node.handle.getFile();
+  return decodeNoteBytes(await file.arrayBuffer());
 }
 
 async function findOrCreateLocalFolder(name, parentId) {
@@ -357,49 +494,46 @@ async function findOrCreateLocalFolder(name, parentId) {
    receives it — the real-FS backend keeps that same encoding in its own
    filename, but the IndexedDB fallback has no filename concept at all, so
    it's decoded back into plain title/createdTime fields instead. */
-async function writeLocalFileOverwrite(driveName, parentId, body) {
-  const { cleanTitle, createdDate } = parseCreatedFromName(driveName);
-  const now = new Date();
+async function findLocalNote(driveName, parentId) {
+  const siblings = getLocalChildren(parentId).filter((n) => n.type === "note");
+  if (!localFsSupported || !localFsConnected) {
+    const { cleanTitle } = parseCreatedFromName(driveName);
+    return siblings.find((n) => n.title === cleanTitle) || null;
+  }
+  const listed = siblings.find((n) => n.name === driveName);
+  if (listed) return listed;
+  // A file made since the last scan, or one whose name only differs in case
+  // (the same file on Windows), must not be mistaken for a free name.
+  try {
+    const handle = await resolveParentDirHandle(parentId).getFileHandle(driveName);
+    const file = await handle.getFile();
+    return addLocalFileNode(driveName, parentId, handle, new Date(file.lastModified));
+  } catch (e) {
+    if (e.name === "NotFoundError") return null;
+    throw e;
+  }
+}
 
-  if (localFsSupported && localFsConnected) {
-    const existing = getLocalChildren(parentId).find((n) => n.type === "note" && n.name === driveName);
-    if (existing) {
-      const writable = await existing.handle.createWritable();
-      await writable.write(body);
-      await writable.close();
-      existing.body = body;
-      existing.modifiedTime = now.toISOString();
-      return;
-    }
-    const dir = resolveParentDirHandle(parentId);
-    const extMatch = driveName.match(DOC_EXT_REGEX);
-    const ext = extMatch ? extMatch[0].toLowerCase() : ".txt";
-    const handle = await dir.getFileHandle(driveName, { create: true });
-    const writable = await handle.createWritable();
+async function writeLocalNodeBody(node, body) {
+  if (node.handle) {
+    const writable = await node.handle.createWritable();
     await writable.write(body);
     await writable.close();
-    localNotes.push({
-      id: genLocalId(),
-      type: "note",
-      parentId,
-      title: cleanTitle,
-      name: driveName,
-      body,
-      createdTime: (createdDate || now).toISOString(),
-      modifiedTime: now.toISOString(),
-      handle,
-      ext,
-    });
-    return;
   }
+  node.body = body;
+  node.modifiedTime = new Date().toISOString();
+  if (!node.handle) await localDbPut(node);
+}
 
-  const existing = getLocalChildren(parentId).find((n) => n.type === "note" && n.title === cleanTitle);
-  if (existing) {
-    existing.body = body;
-    existing.modifiedTime = now.toISOString();
-    await localDbPut(existing);
-    return;
+async function addPulledNote(driveName, parentId, body) {
+  const now = new Date();
+  if (localFsSupported && localFsConnected) {
+    const handle = await resolveParentDirHandle(parentId).getFileHandle(driveName, { create: true });
+    const node = addLocalFileNode(driveName, parentId, handle, now);
+    await writeLocalNodeBody(node, body);
+    return node;
   }
+  const { cleanTitle, createdDate } = parseCreatedFromName(driveName);
   const note = {
     id: genLocalId(),
     type: "note",
@@ -408,7 +542,26 @@ async function writeLocalFileOverwrite(driveName, parentId, body) {
     body,
     createdTime: (createdDate || now).toISOString(),
     modifiedTime: now.toISOString(),
+    ext: /\.md$/i.test(driveName) ? ".md" : ".txt",
   };
   await localDbPut(note);
   localNotes.push(note);
+  return note;
+}
+
+function addLocalFileNode(name, parentId, handle, modified) {
+  const { cleanTitle, createdDate } = parseCreatedFromName(name);
+  const node = {
+    id: genLocalId(),
+    type: "note",
+    parentId,
+    title: cleanTitle,
+    name,
+    createdTime: (createdDate || modified).toISOString(),
+    modifiedTime: modified.toISOString(),
+    handle,
+    ext: name.match(DOC_EXT_REGEX)[0].toLowerCase(),
+  };
+  localNotes.push(node);
+  return node;
 }

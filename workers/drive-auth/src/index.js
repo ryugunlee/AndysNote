@@ -9,7 +9,6 @@
  */
 
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
-const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 
 export default {
   async fetch(request, env) {
@@ -109,23 +108,13 @@ async function handleRefresh(body, env, cors) {
   return json({ error: "refresh_failed" }, 502, cors);
 }
 
-/* 로그아웃: Google 쪽 권한을 철회하고 KV에서 세션을 지운다. */
+/* 로그아웃: 이 기기의 세션만 KV에서 지운다. Google에 철회(revoke)를 요청하면 같은
+   계정으로 로그인한 다른 기기의 권한까지 함께 사라지므로 하지 않는다. 앱의 접근을
+   완전히 끊으려면 사용자가 Google 계정 설정에서 철회한다. */
 async function handleRevoke(body, env, cors) {
   const { session_id } = body || {};
   if (!session_id) return json({ error: "bad_request" }, 400, cors);
-
-  const session = await readSession(session_id, env);
-  if (session) {
-    // 철회 실패(이미 철회됨/네트워크 오류)로 로그아웃이 막히면 안 되므로 결과는 보지 않는다.
-    try {
-      await fetch(GOOGLE_REVOKE_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ token: session.refresh_token }).toString(),
-      });
-    } catch (e) {}
-    await env.SESSIONS.delete(sessionKey(session_id));
-  }
+  await env.SESSIONS.delete(sessionKey(session_id));
   return json({}, 200, cors);
 }
 

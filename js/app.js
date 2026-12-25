@@ -1,6 +1,9 @@
 /* ─── INIT ─── */
 document.addEventListener("DOMContentLoaded", () => {
   initSettings();
+  initRecovery();
+  initDocConflicts();
+  initLeaveGuard();
   updateTodayDate();
   renderSidebar();
   renderCalendar();

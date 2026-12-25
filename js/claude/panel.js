@@ -206,9 +206,9 @@ async function claudeSaveDraft(topic, answer) {
       if (!driveAccessToken || !andysNoteRootId) throw new Error(t("claude.noStorage"));
       const parent = currentFileId ? findParentOf(currentFileId, driveTree) : null;
       const name = buildStoredName(title, ".md", new Date());
-      const id = await createDriveFile(name, parent ? parent.id : andysNoteRootId, body);
+      const node = await createDriveFile(name, parent ? parent.id : andysNoteRootId, body);
       renderSidebar(currentSearchValue());
-      await openDoc(findNodeById(id, driveTree));
+      await openDoc(node);
     } else {
       if (localFsSupported && !localFsConnected) throw new Error(t("claude.noStorage"));
       const open = localNotes.find((n) => n.id === currentFileId);

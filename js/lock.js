@@ -76,7 +76,7 @@ async function submitLockPin() {
   }
 }
 
-/* "Forgot PIN" recovery: fully sign out (revokes the Google token) and arm
+/* "Forgot PIN" recovery: fully sign out on this device and arm
    a one-time flag so the *next* successful sign-in clears the PIN instead
    of asking for it — see requireAppLock() above. */
 async function lockScreenForgotPin() {

@@ -27,17 +27,26 @@ function tabStoredTitle(tab) {
   return tab.mode === "local" ? node.title : parseCreatedFromName(node.name).cleanTitle;
 }
 
+/* Unsaved edits of the open note, with the stored version they started from
+   (js/conflict.js), or null if there are none. */
+function currentDraft() {
+  const tab = activeTab();
+  if (!tab || !docEdited || !docBase) return null;
+  const title = document.getElementById("doc-title").value;
+  return {
+    text: editorGetText(),
+    title: title.trim() === tabStoredTitle(tab) ? null : title, // null: follow later renames
+    base: docBase,
+  };
+}
+
 /* Called by openDoc/openLocalNote after their flush, just before they switch. */
 function tabsLeaveCurrent() {
   const tab = activeTab();
   if (!tab) return;
   tab.scroll = document.querySelector(".editor-wrap").scrollTop;
-  if (!docEdited) return;
-  const title = document.getElementById("doc-title").value;
-  tab.draft = {
-    text: editorGetText(),
-    title: title.trim() === tabStoredTitle(tab) ? null : title, // null: follow later renames
-  };
+  storeDraft();
+  tab.draft = currentDraft();
 }
 
 /* Called while currentFileId still names the old note. Reuses the note's tab
@@ -54,16 +63,17 @@ function tabsEnter(mode, id, newTab, node) {
 }
 
 /* Puts unsaved text back into the editor. Returns whether there was any. */
-function tabsRestoreDraft(editorOpts) {
+function tabsRestoreDraft(editorOpts, messageKey) {
   const tab = activeTab();
   if (!tab || !tab.draft) return false;
-  const { text, title } = tab.draft;
+  const { text, title, base } = tab.draft;
   tab.draft = null;
+  docBase = base;
   editorOpen(text, editorOpts);
   if (title !== null) document.getElementById("doc-title").value = title;
-  setSyncStatus("local", t("tabs.unsaved"));
   if (storageMode === "local") scheduleLocalSave();
   else scheduleDriveSave();
+  setSyncStatus("local", t(messageKey));
   return true;
 }
 
@@ -89,12 +99,10 @@ async function closeTab(tab) {
   if ((tab.draft || (isActive && docEdited)) && !confirm(t("tabs.confirmClose"))) return;
   const index = openTabs.indexOf(tab);
   if (index === -1) return;
+  if (tab.draft) deleteDraft(docKey(tab.mode, tab.id));
+  else if (isActive && docEdited) forgetOpenDraft();
   openTabs.splice(index, 1);
   if (isActive) {
-    clearTimeout(driveSaveTimer);
-    clearTimeout(localSaveTimer);
-    driveSaveTimer = localSaveTimer = null;
-    driveDirty = localDirty = docEdited = false;
     showEmptyState();
     renderSidebar(currentSearchValue());
     renderLocalNotes(currentSearchValue());

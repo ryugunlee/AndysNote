@@ -1,7 +1,7 @@
 /* ─── LOCAL REPOSITORY ─────────────────────────────────────────────────────
    Two implementations share one public API (createLocalNote, createLocalFolder,
    deleteLocalNote, renameLocalNote, openLocalNote, scheduleLocalSave,
-   flushLocalSave, saveLocalNow, importLocalNote,
+   flushLocalSave, saveLocalNow, localReadStored, importLocalNote,
    onImportInputChange,
    renderLocalNotes, toggleLocalFolder, getLocalRootNodes, getLocalChildren,
    countLocalDocs) so no other file needs to know or care which one is active:
@@ -62,6 +62,18 @@ function localDbGetAll() {
         const tx = db.transaction(LOCAL_STORE, "readonly");
         const req = tx.objectStore(LOCAL_STORE).getAll();
         req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      }),
+  );
+}
+
+function localDbGet(id) {
+  return openLocalDb().then(
+    (db) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(LOCAL_STORE, "readonly");
+        const req = tx.objectStore(LOCAL_STORE).get(id);
+        req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => reject(req.error);
       }),
   );
@@ -158,26 +170,32 @@ async function initLocalNotesIdb() {
    docs — the parent folder is opened so the new item is visible. */
 async function createLocalNote(parentId = null, ext = ".txt", title, body = "") {
   if (parentId) localExpandedFolders.add(parentId);
-  if (localFsSupported && localFsConnected) return createLocalNoteFs(parentId, ext, title, body);
-  return createLocalNoteIdb(parentId, ext, title, body);
+  const note = await addLocalNote(parentId, ext, title, body);
+  if (!note) return;
+  renderLocalNotes(currentSearchValue());
+  openLocalNote(note.id);
 }
 
-async function createLocalNoteIdb(parentId, ext, title, body) {
-  const now = new Date().toISOString();
+/* Creates the note without opening it. */
+function addLocalNote(parentId, ext, title, body, created = new Date()) {
+  if (localFsSupported && localFsConnected) return addLocalNoteFs(parentId, ext, title, body, created);
+  return addLocalNoteIdb(parentId, ext, title, body, created);
+}
+
+async function addLocalNoteIdb(parentId, ext, title, body, created) {
   const note = {
     id: genLocalId(),
     type: "note",
     parentId: parentId,
     title: title || t("editor.titlePlaceholder"),
     body,
-    createdTime: now,
-    modifiedTime: now,
+    createdTime: created.toISOString(),
+    modifiedTime: new Date().toISOString(),
     ext,
   };
   await localDbPut(note);
   localNotes.push(note);
-  renderLocalNotes(currentSearchValue());
-  openLocalNote(note.id);
+  return note;
 }
 
 async function createLocalFolder(parentId = null, title) {
@@ -201,9 +219,12 @@ async function createLocalFolderIdb(parentId, title) {
   renderLocalNotes(currentSearchValue());
 }
 
+/* Deletes, renames and moves wait for a running save (queueDocSave), so a
+   file is never replaced and written at the same time. */
 async function deleteLocalNote(id) {
-  if (localFsSupported && localFsConnected) return deleteLocalNoteFs(id);
-  return deleteLocalNoteIdb(id);
+  return queueDocSave(() =>
+    localFsSupported && localFsConnected ? deleteLocalNoteFs(id) : deleteLocalNoteIdb(id),
+  );
 }
 
 async function deleteLocalNoteIdb(id) {
@@ -213,6 +234,7 @@ async function deleteLocalNoteIdb(id) {
     await deleteLocalNoteIdb(child.id);
   }
   await localDbDelete(id);
+  deleteDraft(docKey("local", id));
   localNotes = localNotes.filter((n) => n.id !== id);
   removeTabs((tab) => tab.mode === "local" && tab.id === id);
   if (currentFileId === id) {
@@ -222,8 +244,11 @@ async function deleteLocalNoteIdb(id) {
 }
 
 async function renameLocalNote(id, newTitle, newCreatedDate) {
-  if (localFsSupported && localFsConnected) return renameLocalNoteFs(id, newTitle, newCreatedDate);
-  return renameLocalNoteIdb(id, newTitle, newCreatedDate);
+  return queueDocSave(() =>
+    localFsSupported && localFsConnected
+      ? renameLocalNoteFs(id, newTitle, newCreatedDate)
+      : renameLocalNoteIdb(id, newTitle, newCreatedDate),
+  );
 }
 
 async function renameLocalNoteIdb(id, newTitle, newCreatedDate) {
@@ -240,8 +265,9 @@ async function renameLocalNoteIdb(id, newTitle, newCreatedDate) {
 /* Drag-and-drop move within the local tree (reparent only, no sibling
    reordering — see js/sidebar.js's isLocalDescendant for cycle checks). */
 async function moveLocalNode(id, newParentId) {
-  if (localFsSupported && localFsConnected) return moveLocalNodeFs(id, newParentId);
-  return moveLocalNodeIdb(id, newParentId);
+  return queueDocSave(() =>
+    localFsSupported && localFsConnected ? moveLocalNodeFs(id, newParentId) : moveLocalNodeIdb(id, newParentId),
+  );
 }
 
 async function moveLocalNodeIdb(id, newParentId) {
@@ -263,15 +289,48 @@ async function openLocalNote(id, newTab = false) {
   tabsEnter("local", id, newTab);
   storageMode = "local";
   currentFileId = id;
-  driveDirty = false;
-  localDirty = false;
-  docEdited = false;
+  const token = resetOpenDocState();
 
   document.getElementById("empty-state").classList.add("hidden");
   document.getElementById("writing-panel").classList.remove("hidden");
   renderSidebar(currentSearchValue());
+  renderLocalNotes(currentSearchValue());
+  renderLocalDocHeader(note);
 
+  // .md local notes now get the same live Markdown editor as Drive .md docs
+  // (file-extension based, matching js/editor.js's openDoc) — only .txt
+  // stays plain. Older IndexedDB-fallback notes have no `ext` field and
+  // stay plain-text.
+  const richMarkdown = note.ext === ".md";
+  const editorOpts = { rich: richMarkdown, toolbar: richMarkdown };
+  if (await openFromDraft(editorOpts, token)) return;
+  if (token !== docOpenToken) return;
+
+  // Always read again: other programs may have changed the file.
+  let stored;
+  try {
+    stored = await localReadStored(id);
+  } catch (e) {
+    console.error("openLocalNote error", e);
+  }
+  if (token !== docOpenToken) return;
+  if (!stored || stored.deleted) {
+    if (stored) setSyncStatus("error", t("conflict.deletedStatus"));
+    else setSyncStatus("error", t("sync.openFailed") + " · " + formatTime(new Date()), true);
+    return;
+  }
+  docBase = stored;
+  note.body = stored.text;
+  editorOpen(stored.text, editorOpts);
+  setSyncStatus("saved", t("sync.opened") + " · " + formatTime(new Date()));
+  updateWordCount();
+  tabsRestoreScroll();
+}
+
+/* Title, folder and dates of the open local note. */
+function renderLocalDocHeader(note) {
   document.getElementById("doc-title").value = note.title || t("editor.titlePlaceholder");
+  autoResize(document.getElementById("doc-title"));
 
   const parent = note.parentId
     ? localNotes.find((n) => n.id === note.parentId)
@@ -282,46 +341,66 @@ async function openLocalNote(id, newTab = false) {
 
   const created = note.createdTime ? new Date(note.createdTime) : null;
   renderCreatedDateChip(created, async (newDate) => {
-    await renameLocalNote(note.id, note.title, newDate);
+    await renameLocalNote(note.id, null, newDate);
   });
+  renderModifiedDate(note.modifiedTime);
+}
 
-  const modified = note.modifiedTime ? new Date(note.modifiedTime) : null;
-  document.getElementById("meta-modified-val").textContent = modified
-    ? modified.toLocaleDateString(localeTag(), {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
-    : "—";
-
-  // .md local notes now get the same live Markdown editor as Drive .md docs
-  // (file-extension based, matching js/editor.js's openDoc) — only .txt
-  // stays plain. Older IndexedDB-fallback notes have no `ext` field and
-  // stay plain-text.
-  const richMarkdown = note.ext === ".md";
-  let body = note.body;
-  if (body === undefined && note.handle) {
-    // Real-FS bodies are loaded lazily — only read the file when opened.
-    body = await note.handle.getFile().then((f) => f.text()).catch(() => "");
-    note.body = body;
-    if (currentFileId !== id) return; // another note was opened meanwhile
+/* The stored version of a note, for js/conflict.js (same shape as
+   driveReadStored; local notes have no version or claim). */
+async function localReadStored(id) {
+  const note = localNotes.find((n) => n.id === id);
+  if (!note) return { deleted: true };
+  if (!note.handle) {
+    const record = await localDbGet(id);
+    return record ? { text: record.body || "", modifiedTime: record.modifiedTime } : { deleted: true };
   }
-  const editorOpts = { rich: richMarkdown, toolbar: richMarkdown };
-  if (!tabsRestoreDraft(editorOpts)) {
-    editorOpen(body || "", editorOpts);
-    setSyncStatus("saved", t("sync.opened") + " · " + formatTime(new Date()));
+  try {
+    const file = await note.handle.getFile();
+    return {
+      text: decodeNoteBytes(await file.arrayBuffer()),
+      modifiedTime: new Date(file.lastModified).toISOString(),
+    };
+  } catch (e) {
+    if (e.name === "NotFoundError") return { deleted: true };
+    throw e;
   }
+}
 
+/* js/conflict.js put the stored version into the editor. */
+function localStoredAdopted(id, stored) {
+  const note = localNotes.find((n) => n.id === id);
+  note.body = stored.text;
+  note.modifiedTime = stored.modifiedTime;
+  renderLocalDocHeader(note);
   renderLocalNotes(currentSearchValue());
-  updateWordCount();
-  autoResize(document.getElementById("doc-title"));
-  tabsRestoreScroll();
+}
+
+/* Saves the editor's text as a new note next to the original and goes on
+   writing there. */
+async function localMoveOpenDocToCopy(title, stored) {
+  const original = localNotes.find((n) => n.id === currentFileId);
+  const text = editorGetText();
+  const ext = isRichMarkdownActive() ? ".md" : ".txt";
+  const created = original ? new Date(original.createdTime) : new Date();
+  let copy;
+  try {
+    copy = await addLocalNote(original ? original.parentId : null, ext, title, text, created);
+  } catch (e) {
+    if (e.name !== "NotFoundError") throw e;
+    copy = await addLocalNote(null, ext, title, text, created); // the folder was deleted too
+  }
+  continueInCopy(copy.id, null, { text });
+  if (stored.deleted) localNotes = localNotes.filter((n) => n !== original);
+  renderLocalDocHeader(copy);
+  renderLocalNotes(currentSearchValue());
 }
 
 /* ─── SAVE ─── */
 function scheduleLocalSave() {
   if (storageMode !== "local" || !currentFileId) return;
   docEdited = true;
+  scheduleDraft();
   if (!getSetting("behavior.autoSave")) return;
   localDirty = true;
   if (localSaveTimer) clearTimeout(localSaveTimer);
@@ -337,40 +416,44 @@ async function flushLocalSave() {
     localSaveTimer = null;
   }
   if (localDirty) await saveLocalNow();
+  else await docSaveQueue; // a save or conflict question may still be running
 }
 
-async function saveLocalNow() {
-  if (storageMode !== "local" || !currentFileId) return;
+function saveLocalNow() {
+  return queueDocSave(saveLocalOnce);
+}
+
+async function saveLocalOnce() {
+  if (storageMode !== "local" || !currentFileId || !docBase || docLocked) return;
   try {
-    if (localFsSupported && localFsConnected) await saveLocalNowFs();
-    else await saveLocalNowIdb();
+    let note = localNotes.find((n) => n.id === currentFileId);
+    const typedTitle = () => document.getElementById("doc-title").value.trim() || t("editor.titlePlaceholder");
+    if (!note || editorGetText() !== docBase.text || typedTitle() !== note.title) {
+      if (!(await docReadyToSave())) return;
+      note = localNotes.find((n) => n.id === currentFileId);
+    }
+    const id = currentFileId;
+    const title = typedTitle();
+    const text = editorGetText();
+    if (localFsSupported && localFsConnected) await writeLocalNoteFs(note, title, text);
+    else await writeLocalNoteIdb(note, title, text);
+    if (currentFileId !== id) return;
+    docBase = { text };
+    broadcastDoc(false);
+    docSaved([title, note.title], text);
+    renderLocalNotes(currentSearchValue());
   } catch (e) {
     console.error("saveLocalNow error", e);
     setSyncStatus("error", t("sync.saveFailed") + " · " + formatTime(new Date()), true);
   }
 }
 
-async function saveLocalNowIdb() {
-  const note = localNotes.find((n) => n.id === currentFileId);
-  if (!note) return;
-
-  const newTitle = document.getElementById("doc-title").value.trim() || t("editor.titlePlaceholder");
-  const newBody = editorGetText();
-
-  if (note.title === newTitle && note.body === newBody) {
-    localDirty = docEdited = false;
-    setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
-    return;
-  }
-
-  note.title = newTitle;
-  note.body = newBody;
+async function writeLocalNoteIdb(note, title, text) {
+  if (note.title === title && text === docBase.text) return;
+  note.title = title;
+  note.body = text;
   note.modifiedTime = new Date().toISOString();
-
   await localDbPut(note);
-  if (isOpenDocSavedAs(note.id, [newTitle], newBody)) localDirty = docEdited = false;
-  renderLocalNotes(currentSearchValue());
-  setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
 }
 
 /* ─── IMPORT ─── (export lives in js/editor.js: exportCurrentDoc — it works
@@ -382,33 +465,16 @@ function importLocalNote() {
 async function onImportInputChange(input) {
   const file = input.files[0];
   if (!file) return;
-  const text = await file.text();
+  input.value = "";
   const extMatch = file.name.match(DOC_EXT_REGEX);
   const ext = extMatch ? extMatch[0].toLowerCase() : ".txt";
   const title = file.name.replace(DOC_EXT_REGEX, "") || t("local.importedTitle");
-  const now = new Date().toISOString();
-
-  if (localFsSupported && localFsConnected) {
-    await createLocalNoteFs(null, ext, title, text);
-    input.value = "";
-    return;
+  try {
+    await createLocalNote(null, ext, title, decodeNoteBytes(await file.arrayBuffer()));
+  } catch (e) {
+    console.error("importLocalNote failed", e);
+    setSyncStatus("error", t("sync.createFailed") + " · " + formatTime(new Date()));
   }
-
-  const note = {
-    id: genLocalId(),
-    type: "note",
-    parentId: null,
-    title,
-    body: text,
-    createdTime: now,
-    modifiedTime: now,
-    ext,
-  };
-  await localDbPut(note);
-  localNotes.push(note);
-  renderLocalNotes(currentSearchValue());
-  openLocalNote(note.id);
-  input.value = "";
 }
 
 /* ─── LOCAL SIDEBAR RENDERING ─── */
@@ -620,17 +686,13 @@ async function collectLocalFolderDocs(folderNode) {
 
   return Promise.all(
     noteNodes.map(async ({ node, folderName }) => {
-      let body = node.body;
-      if (body === undefined && node.handle) {
-        body = await node.handle.getFile().then((f) => f.text()).catch(() => "");
-        node.body = body;
-      }
+      const body = await readLocalNodeBody(node);
       return {
         title: node.title || t("editor.titlePlaceholder"),
         folderName,
         created: node.createdTime ? new Date(node.createdTime) : null,
         modified: node.modifiedTime ? new Date(node.modifiedTime) : null,
-        text: body || "",
+        text: body,
         rich: node.ext === ".md",
       };
     }),
@@ -697,6 +759,7 @@ async function connectLocalFolder() {
     const rootHandle = await parentHandle.getDirectoryHandle(ANDYSNOTE_ROOT_NAME, { create: true });
     await localHandlePut("root", { handle: rootHandle });
     localRootHandle = rootHandle;
+    await clearSyncRecords();
     await connectToRootHandle(rootHandle, /*isNewConnection*/ true);
   } catch (e) {
     if (e.name !== "AbortError") {
@@ -744,9 +807,8 @@ async function changeLocalFolder() {
   const noteOpen = storageMode === "local" && currentFileId;
   if (noteOpen && localFsConnected) {
     await flushLocalSave();
-    const note = localNotes.find((n) => n.id === currentFileId);
-    if (note && note.body !== editorGetText()) await saveLocalNow();
-    if (note && note.body !== editorGetText()) {
+    if (docEdited) await saveLocalNow();
+    if (docEdited) {
       setSyncStatus("error", t("local.changeUnsaved"));
       return;
     }
@@ -774,6 +836,7 @@ async function changeLocalFolder() {
   localRootHandle = rootHandle;
   try {
     await localHandlePut("root", { handle: rootHandle });
+    await clearSyncRecords();
     await connectToRootHandle(rootHandle, /*isNewConnection*/ true);
     renderCalendar();
     setSyncStatus("saved", t("local.changeDone"));
@@ -913,12 +976,11 @@ async function uniqueLocalName(dir, baseTitle, buildName, excludeName) {
   }
 }
 
-async function createLocalNoteFs(parentId, ext, presetTitle, presetBody) {
+async function addLocalNoteFs(parentId, ext, presetTitle, presetBody, created) {
   const dir = resolveParentDirHandle(parentId);
   if (!dir) return;
-  const now = new Date();
   const baseTitle = presetTitle || t("editor.titlePlaceholder");
-  const { name, title } = await uniqueLocalName(dir, baseTitle, (t) => buildStoredName(t, ext, now));
+  const { name, title } = await uniqueLocalName(dir, baseTitle, (t) => buildStoredName(t, ext, created));
   const handle = await dir.getFileHandle(name, { create: true });
   const writable = await handle.createWritable();
   await writable.write(presetBody || "");
@@ -930,14 +992,13 @@ async function createLocalNoteFs(parentId, ext, presetTitle, presetBody) {
     title,
     name,
     body: presetBody || "",
-    createdTime: now.toISOString(),
-    modifiedTime: now.toISOString(),
+    createdTime: created.toISOString(),
+    modifiedTime: new Date().toISOString(),
     handle,
     ext,
   };
   localNotes.push(node);
-  renderLocalNotes(currentSearchValue());
-  openLocalNote(node.id);
+  return node;
 }
 
 async function createLocalFolderFs(parentId, presetTitle) {
@@ -973,7 +1034,7 @@ async function deleteLocalNoteFs(id) {
       await parentDir.removeEntry(node.name);
     }
   } catch (e) {
-    console.error("deleteLocalNoteFs error", e);
+    if (e.name !== "NotFoundError") throw e; // already gone is fine; anything else still exists
   }
 
   const idsToRemove = new Set([id]);
@@ -987,6 +1048,7 @@ async function deleteLocalNoteFs(id) {
       }
     }
   }
+  idsToRemove.forEach((nodeId) => deleteDraft(docKey("local", nodeId)));
   localNotes = localNotes.filter((n) => !idsToRemove.has(n.id));
   removeTabs((tab) => tab.mode === "local" && idsToRemove.has(tab.id));
   if (idsToRemove.has(currentFileId)) {
@@ -1006,10 +1068,9 @@ async function copyLocalFolderContents(srcDirHandle, destDirHandle) {
       await copyLocalFolderContents(handle, newSubDir);
     } else {
       const file = await handle.getFile();
-      const content = await file.text();
       const newFileHandle = await destDirHandle.getFileHandle(name, { create: true });
       const writable = await newFileHandle.createWritable();
-      await writable.write(content);
+      await writable.write(file); // byte for byte: folders may hold images too
       await writable.close();
     }
   }
@@ -1050,11 +1111,11 @@ async function renameLocalNoteFs(id, newTitle, newCreatedDate) {
   );
   if (newName === node.name) return;
 
-  const isOpenDoc = id === currentFileId;
-  const content = isOpenDoc ? editorGetText() : await node.handle.getFile().then((f) => f.text());
+  // The file as it is on disk; unsaved edits follow with the next save.
+  const file = await node.handle.getFile();
   const newHandle = await parentDir.getFileHandle(newName, { create: true });
   const writable = await newHandle.createWritable();
-  await writable.write(content);
+  await writable.write(file);
   await writable.close();
   await parentDir.removeEntry(node.name);
 
@@ -1062,9 +1123,8 @@ async function renameLocalNoteFs(id, newTitle, newCreatedDate) {
   node.name = newName;
   node.title = dedupedTitle;
   node.createdTime = finalDate.toISOString();
-  node.body = content;
 
-  if (isOpenDoc) {
+  if (id === currentFileId) {
     document.getElementById("doc-title").value = dedupedTitle;
   }
   renderLocalNotes(currentSearchValue());
@@ -1097,48 +1157,28 @@ async function moveLocalNodeFs(id, newParentId) {
     node.title,
     (t) => buildStoredName(t, node.ext, new Date(node.createdTime)),
   );
-  const isOpenDoc = id === currentFileId;
-  const content = isOpenDoc ? editorGetText() : await node.handle.getFile().then((f) => f.text());
+  // The file as it is on disk; unsaved edits follow with the next save.
+  const file = await node.handle.getFile();
   const newHandle = await newParentDir.getFileHandle(newName, { create: true });
   const writable = await newHandle.createWritable();
-  await writable.write(content);
+  await writable.write(file);
   await writable.close();
   await oldParentDir.removeEntry(node.name);
 
   node.handle = newHandle;
   node.name = newName;
   node.parentId = newParentId;
-  node.body = content;
   renderLocalNotes(currentSearchValue());
 }
 
-async function saveLocalNowFs() {
-  const note = localNotes.find((n) => n.id === currentFileId);
-  if (!note) return;
-
-  const newTitle = document.getElementById("doc-title").value.trim() || t("editor.titlePlaceholder");
-  const newBody = editorGetText();
-  const titleChanged = note.title !== newTitle;
-
-  if (!titleChanged && note.body === newBody) {
-    localDirty = docEdited = false;
-    setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
-    return;
-  }
-
-  if (titleChanged) {
-    await renameLocalNoteFs(note.id, newTitle);
-  }
-
+async function writeLocalNoteFs(note, title, text) {
+  if (note.title !== title) await renameLocalNoteFs(note.id, title);
+  if (text === docBase.text) return;
   const writable = await note.handle.createWritable();
-  await writable.write(newBody);
+  await writable.write(text);
   await writable.close();
-  note.body = newBody;
+  note.body = text;
   note.modifiedTime = new Date().toISOString();
-
-  if (isOpenDocSavedAs(note.id, [newTitle, note.title], newBody)) localDirty = docEdited = false;
-  renderLocalNotes(currentSearchValue());
-  setSyncStatus("saved", t("sync.saved") + " · " + formatTime(new Date()));
 }
 
 /* One-time IndexedDB -> real folder export, run right after a fresh

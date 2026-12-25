@@ -148,6 +148,10 @@ async function fetchAccessTokenViaWorker() {
     driveAccessToken = null;
     driveSessionId = null;
     clearSessionFromStorage();
+    // Bring the sign-in button back; open documents and unsaved text stay.
+    updateDriveUI(false, null);
+    renderSidebar(currentSearchValue());
+    setSyncStatus("error", t("sync.sessionExpired"));
     return false;
   }
   console.error("Drive token refresh failed", r.status);
@@ -228,6 +232,12 @@ async function handleSignoutClick() {
   // otherwise the debounce timer would fire after the session is gone and
   // silently fail (or worse, write against a stale plannerFolderId next sign-in).
   await flushPlannerSave();
+  await flushDriveSave();
+  const unsaved =
+    (storageMode === "drive" && docEdited) ||
+    openTabs.some((tab) => tab.mode === "drive" && tab.draft) ||
+    plannerDirtyMonths.size > 0;
+  if (unsaved && !confirm(t("auth.confirmSignOutUnsaved"))) return;
   // Defensive: revoke must not throw and abort before the state below gets
   // cleared — that would leave the app showing "signed in" with a session we
   // already consider gone, i.e. exactly the "sign out doesn't work" symptom.
@@ -275,14 +285,18 @@ async function onSignedIn() {
   updateDriveUI(true, user);
   // With local as the default storage, signing in only adds the Drive tree —
   // it must not pull the editor off the local note the user is writing in.
-  if (!isLocalFirst()) {
-    storageMode = "drive";
-    currentFileId = null;
-  }
+  // An open note stays open either way: after an expired session it may hold
+  // text that is still waiting to be saved.
+  if (!isLocalFirst() && !currentFileId) storageMode = "drive";
   expandedFolders = new Set();
+  await flushPlannerSave();
   plannerResetCaches(); // switch the planner from the IndexedDB backend to Drive
   await initDriveFilesystem();
   maybeCheckDriveNewer();
+  if (storageMode === "drive" && currentFileId) {
+    if (docEdited) scheduleDriveSave();
+    else checkOpenDoc();
+  }
   }
 
 /* ─── BOOT (js/app.js의 DOMContentLoaded에서 호출) ─── */
@@ -301,11 +315,11 @@ function updateDriveUI(signedIn, user) {
   const avatar = document.getElementById("user-avatar");
   if (!loginBtn || !foldersHeader || !userInfo || !nameLabel || !initials || !avatar)
     return;
-  if (signedIn && user) {
+  if (signedIn) {
     loginBtn.style.display = "none";
     foldersHeader.style.display = "flex";
     userInfo.style.display = "flex";
-    const name = user.name || user.email || "User";
+    const name = (user && (user.name || user.email)) || "User";
     nameLabel.textContent = name;
     initials.textContent = name
       .split(" ")
@@ -313,8 +327,8 @@ function updateDriveUI(signedIn, user) {
       .join("")
       .slice(0, 2)
       .toUpperCase();
-    if (user.picture) {
-      avatar.innerHTML = `<img src="${user.picture}" alt="${name}">`;
+    if (user && user.picture) {
+      avatar.innerHTML = `<img src="${escHtml(user.picture)}" alt="${escHtml(name)}">`;
     }
     setSyncStatus("saving", t("sync.connecting"));
   } else {
