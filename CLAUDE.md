@@ -396,3 +396,23 @@
   auth,cache,config,state,i18n,sidebar,contextmenu,modal,lock,app}.js`,
   `js/editor/engine.js`, `js/markdown.js`, `js/claude/{notes,panel}.js`, `index.html`,
   `privacy.html`, `workers/drive-auth/src/index.js`(**다시 배포해야 적용된다**).
+
+### 2026-12-25 — 다음 문장 제안: 커서 뒤에 회색으로 미리 보여 주기
+- 결정: 소설과 수필을 쓸 때 다음에 올 문장을 Claude가 예측해 커서 뒤에 회색으로
+  보여 준다. Tab을 눌러야 글에 들어간다.
+- 결정 사항:
+  - 설정 `claude.suggest`("off" 기본 | "manual" | "auto")로 고른다. 단축키는
+    Ctrl+Enter이고, 자동에서도 쓸 수 있다. 자동은 타이핑을 1초 멈추면 요청한다.
+  - 길이는 한 문장, 모델은 Sonnet으로 고정한다. 패널의 모델 설정과 따로다.
+  - 제안이 작가의 생각과 다를 때가 많을 것으로 보고, Ctrl+Enter를 다시 누르면 앞의
+    제안을 피해 다른 문장을 제안한다. 폴더의 "지침" 글도 따른다.
+  - 문단 끝에서만 제안한다. 한글을 조합하는 중에는 요청하지 않는다.
+  - 회색 글은 화면에만 있다. `.md`는 CSS `::after`, `.txt`는 겹친 `#doc-ghost`로
+    그려서 저장되는 글에 섞이지 않는다.
+  - 속도를 위해 다른 노트는 찾아 읽지 않는다. 제목, 커서 앞 6,000자와 뒤 1,000자,
+    "지침" 글만 보낸다.
+- 이유: 글을 쓰다 막혔을 때 다음 문장의 실마리를 얻기 위함.
+- 영향: 신규 `js/claude/suggest.js`, `js/editor/ghost.js`. `js/editor/engine.js`
+  (`editorGetCaretContext`), `js/claude/{api,notes}.js`, `js/{settings,config,state,i18n,
+  app}.js`, `index.html`, `privacy.html`, `README.md`, `tools/claude-bridge/bridge.py`
+  (`/suggest`, 버전 5 — 연결 프로그램을 다시 켜야 함).

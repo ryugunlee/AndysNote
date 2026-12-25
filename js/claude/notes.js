@@ -14,12 +14,12 @@ const CLAUDE_NOTES_PARALLEL = 6;
 const CLAUDE_INSTRUCTIONS_TITLE = "지침";
 
 /* Each note: { id, path, version, read() } */
-async function claudeListDriveNotes(folderId, path = "") {
+async function claudeListDriveNotes(folderId, path = "", subfolders = true) {
   const files = [];
   for (const item of await driveListChildren(folderId)) {
     if (item.id === plannerFolderId) continue; // reserved planner folder, not documents
     if (item.mimeType === FOLDER_MIME) {
-      files.push(...(await claudeListDriveNotes(item.id, path + item.name + "/")));
+      if (subfolders) files.push(...(await claudeListDriveNotes(item.id, path + item.name + "/")));
     } else if (isDriveDocName(item.name)) {
       files.push({
         id: item.id,
@@ -69,6 +69,23 @@ function claudeFindInstructions(files) {
     .filter((f) => !f.path.includes("/"))
     .filter((f) => parseCreatedFromName(f.path).cleanTitle.normalize("NFC").trim() === CLAUDE_INSTRUCTIONS_TITLE)
     .sort((a, b) => /\.md$/i.test(a.path) - /\.md$/i.test(b.path))[0];
+}
+
+/* The instructions' text alone, without handing over the folder ("" = none).
+   Used for next-sentence suggestions, which must be quick. */
+async function claudeReadInstructions(folder) {
+  if (folder.source === "drive" && (!driveAccessToken || !andysNoteRootId)) throw new Error("drive_signin");
+  if (folder.source === "local" && localFsSupported && !localFsConnected) throw new Error("local_disconnected");
+  try {
+    const files =
+      folder.source === "drive"
+        ? await claudeListDriveNotes(folder.id || andysNoteRootId, "", false)
+        : await claudeListLocalNotes(folder.id);
+    const note = claudeFindInstructions(files);
+    return note ? (await note.read()).trim() : "";
+  } catch (e) {
+    throw new Error("folder_read");
+  }
 }
 
 /* Brings the bridge's copy up to date. Returns the key to chat with and

@@ -54,6 +54,7 @@ let _lastUndoGroupAt = 0;
 
 function editorOpen(text, opts) {
   opts = opts || {};
+  editorClearGhost(); // before the mode can change (js/editor/ghost.js)
   richMode = !!opts.rich;
   toolbarVisible = opts.toolbar !== false;
   richPreviewMode = false; // every doc opens in edit mode; user re-toggles preview per visit
@@ -90,6 +91,7 @@ function editorOpen(text, opts) {
 }
 
 function editorSetLocked(locked) {
+  editorClearGhost();
   editorLocked = locked;
   if (_plainEl) _plainEl.readOnly = locked;
   if (richMode && _richEl) {
@@ -123,6 +125,7 @@ function editorGetText() {
 }
 
 function editorSetText(text) {
+  editorClearGhost();
   markdownText = text || "";
   richResetUndoHistory();
   if (richMode) {
@@ -149,6 +152,21 @@ function editorGetSelection() {
   const end = plainRawText(_plainEl.value.slice(0, _plainEl.selectionEnd)).length;
   if (start === end) return null;
   return { start, end, text: plainRawText(_plainEl.value).slice(start, end) };
+}
+
+/* The text on both sides of the caret as { before, after }, or null without a
+   plain caret in the editor (a selection, no focus, read-only). */
+function editorGetCaretContext() {
+  const el = richMode ? _richEl : _plainEl;
+  if (!el || document.activeElement !== el || isEditorReadOnly()) return null;
+  if (richMode) {
+    const { start, end } = richGetSelectionOffsets();
+    if (start === null || start !== end) return null;
+    return { before: markdownText.slice(0, start), after: markdownText.slice(start) };
+  }
+  if (el.selectionStart !== el.selectionEnd) return null;
+  const before = plainRawText(el.value.slice(0, el.selectionStart));
+  return { before, after: plainRawText(el.value).slice(before.length) };
 }
 
 /* Replaces [start, end) with text as one undoable edit, but only if that range

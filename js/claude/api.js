@@ -29,17 +29,25 @@ async function claudeBridgeFetch(path, options = {}) {
    Resolves to { text, sessionId }. Aborting the signal drops the connection,
    which makes the bridge stop Claude. */
 async function claudeSend(prompt, sessionId, folder, signal, onText) {
-  const res = await claudeBridgeFetch("/chat", {
-    method: "POST",
-    body: JSON.stringify({
-      prompt,
-      sessionId,
-      folder,
-      model: getSetting("claude.model"),
-      effort: getSetting("claude.effort"),
-    }),
-    signal,
-  });
+  const body = {
+    prompt,
+    sessionId,
+    folder,
+    model: getSetting("claude.model"),
+    effort: getSetting("claude.effort"),
+  };
+  return claudeStream("/chat", body, signal, onText);
+}
+
+/* Asks for the sentence after the caret; js/claude/suggest.js builds the
+   request. Resolves to the raw answer. */
+async function claudeSuggest(request, signal, onText) {
+  return (await claudeStream("/suggest", request, signal, onText)).text;
+}
+
+/* Posts body and reads the streamed answer. Resolves to the final event. */
+async function claudeStream(path, body, signal, onText) {
+  const res = await claudeBridgeFetch(path, { method: "POST", body: JSON.stringify(body), signal });
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   let text = "";
@@ -52,7 +60,7 @@ async function claudeSend(prompt, sessionId, folder, signal, onText) {
     for (const line of lines) {
       if (!line) continue; // heartbeat
       const event = JSON.parse(line);
-      if (event.type === "done") return { text: event.text, sessionId: event.sessionId };
+      if (event.type === "done") return event;
       if (event.type === "error") throw new Error(event.message);
       text = event.type === "reset" ? "" : text + event.text;
       onText(text);

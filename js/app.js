@@ -25,6 +25,7 @@ document.addEventListener("DOMContentLoaded", () => {
   initDriveAuth();
 
   initClaudePanel();
+  initClaudeSuggest();
 
   document.getElementById("doc-title").addEventListener("input", onTitleInput);
 

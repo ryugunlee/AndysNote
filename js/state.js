@@ -67,6 +67,15 @@ let claudeAbort = null; // AbortController of the request in flight, or null
 let claudeSelection = null; // { start, end, text, docKey } last selection made inside the editor
 let claudeSentSnapshot = null; // document state Claude already has in this conversation
 
+/* ─── CLAUDE NEXT-SENTENCE SUGGESTIONS (js/claude/suggest.js) ─── */
+let claudeSuggestion = null; // the one shown or being asked for, or null
+let claudeSuggestTimer = null; // waits for typing to stop
+let claudeSuggestComposing = false; // true while the IME is composing (Hangul)
+let claudeSuggestWanted = false; // asked for while composing; starts when that ends
+let claudeSuggestPausedUntil = 0; // no automatic suggestions before this time (after an error)
+let claudeSuggestError = ""; // last message shown, so automatic errors don't repeat
+let claudeSuggestInstructions = null; // { key, text, at } last read 지침 note
+
 /* ─── DRIVE CACHE (IndexedDB performance layer) ─── */
 let driveCacheDbPromise = null; // cached IndexedDB connection for the Drive cache
 let driveTreeFullyLoaded = false; // true once every Drive subtree has been loaded

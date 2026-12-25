@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AndysNote</title>
-    <link rel="manifest" href="./manifest.json?v=202612251" />
+    <link rel="manifest" href="./manifest.json?v=202612252" />
     <meta name="theme-color" content="#1c1c1c" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta
@@ -12,7 +12,7 @@
       content="black-translucent"
     />
     <meta name="apple-mobile-web-app-title" content="AndysNote" />
-    <link rel="apple-touch-icon" href="./icon-192.svg?v=202612251" />
+    <link rel="apple-touch-icon" href="./icon-192.svg?v=202612252" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -25,9 +25,9 @@
     />
     <link
       rel="stylesheet"
-      href="fonts/nanum-handwriting/nanum-handwriting.css?v=202612251"
+      href="fonts/nanum-handwriting/nanum-handwriting.css?v=202612252"
     />
-    <link rel="stylesheet" href="fonts/lang-slot-fallback.css?v=202612251" />
+    <link rel="stylesheet" href="fonts/lang-slot-fallback.css?v=202612252" />
     <style>
       *,
       *::before,
@@ -1129,6 +1129,7 @@
       .editor-inner {
         width: 100%;
         max-width: 760px;
+        position: relative; /* anchors #doc-ghost */
       }
 
       #doc-title {
@@ -1215,6 +1216,36 @@
 
       #doc-body::placeholder {
         color: var(--text-muted);
+      }
+
+      /* ─── GHOST TEXT (js/editor/ghost.js) ─── */
+      #doc-body.ghost-shown {
+        color: transparent;
+      }
+      #doc-ghost {
+        position: absolute;
+        left: 0;
+        width: 100%;
+        color: var(--text);
+        font-family: var(--editor-font-en), var(--editor-font-kr), system-ui, sans-serif;
+        font-size: var(--editor-font-size);
+        line-height: 1.85;
+        white-space: pre-wrap;
+        overflow-wrap: break-word;
+        pointer-events: none;
+      }
+      #doc-ghost span,
+      .doc-line[data-ghost]::after {
+        color: var(--text-muted);
+      }
+      .doc-line[data-ghost]::after {
+        content: attr(data-ghost);
+        pointer-events: none;
+      }
+      /* An empty line holds only a <br>: put the ghost on that same line. */
+      .doc-line[data-ghost]:has(> br:only-child)::after {
+        display: block;
+        margin-top: -1lh;
       }
 
       /* ─── RICH MARKDOWN SURFACE (.md docs) ─── */
@@ -2832,7 +2863,8 @@
       body.compact {
         font-size: 13px;
       }
-      body.compact #doc-body {
+      body.compact #doc-body,
+      body.compact #doc-ghost {
         font-size: 15px;
         line-height: 1.6;
       }
@@ -3610,6 +3642,7 @@
                     placeholder="Start writing..."
                     data-i18n-placeholder="editor.bodyPlaceholder"
                   ></textarea>
+                  <div id="doc-ghost" aria-hidden="true" hidden></div>
                   <div
                     id="doc-body-rich"
                     contenteditable="true"
@@ -3900,35 +3933,37 @@
          @media print rules above -->
     <div id="print-area"></div>
 
-    <script src="js/config.js?v=202612251"></script>
-    <script src="js/state.js?v=202612251"></script>
-    <script src="js/i18n.js?v=202612251"></script>
-    <script src="js/settings.js?v=202612251"></script>
-    <script src="js/ui.js?v=202612251"></script>
-    <script src="js/cache.js?v=202612251"></script>
-    <script src="js/recovery.js?v=202612251"></script>
-    <script src="js/conflict.js?v=202612251"></script>
-    <script src="js/drive.js?v=202612251"></script>
-    <script src="js/auth.js?v=202612251"></script>
-    <script src="js/lock.js?v=202612251"></script>
-    <script src="js/sidebar.js?v=202612251"></script>
-    <script src="js/markdown.js?v=202612251"></script>
-    <script src="js/editor/parser.js?v=202612251"></script>
-    <script src="js/editor/renderer.js?v=202612251"></script>
-    <script src="js/editor/cursor.js?v=202612251"></script>
-    <script src="js/editor/engine.js?v=202612251"></script>
-    <script src="js/editor.js?v=202612251"></script>
-    <script src="js/tabs.js?v=202612251"></script>
-    <script src="js/local.js?v=202612251"></script>
-    <script src="js/sync.js?v=202612251"></script>
-    <script src="js/modal.js?v=202612251"></script>
-    <script src="js/contextmenu.js?v=202612251"></script>
-    <script src="js/calendar.js?v=202612251"></script>
-    <script src="js/planner.js?v=202612251"></script>
-    <script src="js/claude/api.js?v=202612251"></script>
-    <script src="js/claude/notes.js?v=202612251"></script>
-    <script src="js/claude/panel.js?v=202612251"></script>
+    <script src="js/config.js?v=202612252"></script>
+    <script src="js/state.js?v=202612252"></script>
+    <script src="js/i18n.js?v=202612252"></script>
+    <script src="js/settings.js?v=202612252"></script>
+    <script src="js/ui.js?v=202612252"></script>
+    <script src="js/cache.js?v=202612252"></script>
+    <script src="js/recovery.js?v=202612252"></script>
+    <script src="js/conflict.js?v=202612252"></script>
+    <script src="js/drive.js?v=202612252"></script>
+    <script src="js/auth.js?v=202612252"></script>
+    <script src="js/lock.js?v=202612252"></script>
+    <script src="js/sidebar.js?v=202612252"></script>
+    <script src="js/markdown.js?v=202612252"></script>
+    <script src="js/editor/parser.js?v=202612252"></script>
+    <script src="js/editor/renderer.js?v=202612252"></script>
+    <script src="js/editor/cursor.js?v=202612252"></script>
+    <script src="js/editor/engine.js?v=202612252"></script>
+    <script src="js/editor/ghost.js?v=202612252"></script>
+    <script src="js/editor.js?v=202612252"></script>
+    <script src="js/tabs.js?v=202612252"></script>
+    <script src="js/local.js?v=202612252"></script>
+    <script src="js/sync.js?v=202612252"></script>
+    <script src="js/modal.js?v=202612252"></script>
+    <script src="js/contextmenu.js?v=202612252"></script>
+    <script src="js/calendar.js?v=202612252"></script>
+    <script src="js/planner.js?v=202612252"></script>
+    <script src="js/claude/api.js?v=202612252"></script>
+    <script src="js/claude/notes.js?v=202612252"></script>
+    <script src="js/claude/panel.js?v=202612252"></script>
+    <script src="js/claude/suggest.js?v=202612252"></script>
 
-    <script src="js/app.js?v=202612251"></script>
+    <script src="js/app.js?v=202612252"></script>
   </body>
 </html>

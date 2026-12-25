@@ -149,6 +149,7 @@ function defaultSettings() {
       enabled: false, // show the Claude panel button (desktop only)
       folder: null, // notes folder Claude may read, see js/claude/notes.js
       token: "", // secret code printed by tools/claude-bridge/bridge.py
+      suggest: "off", // "off" | "manual" | "auto" — next-sentence suggestions, see js/claude/suggest.js
     },
   };
 }
@@ -447,6 +448,15 @@ function settingsTabs() {
               options: ["", "low", "medium", "high", "xhigh", "max"].map((value) => ({
                 value,
                 label: t("claude.effort." + (value || "default")),
+              })),
+            },
+            {
+              path: "claude.suggest",
+              label: t("claude.suggest"),
+              type: "select",
+              options: ["off", "manual", "auto"].map((value) => ({
+                value,
+                label: t("claude.suggest." + value),
               })),
             },
             {

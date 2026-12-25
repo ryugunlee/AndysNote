@@ -308,7 +308,15 @@ const I18N = {
       "[Model and effort]\n" +
       "Set them in this tab. Higher effort thinks longer and uses more of your plan. Changes apply from the next message.\n" +
       "\n" +
+      "[Next sentence suggestions]\n" +
+      "Choose Shortcut or Automatic in this tab. The next sentence appears in gray at the end of a paragraph.\n" +
+      "- Tab: put it in your text. Ctrl+Z takes it back.\n" +
+      "- Esc, or just keep writing: dismiss it.\n" +
+      "- Ctrl+Enter: ask now. Press again for a different sentence.\n" +
+      "Plot and style written in the 지침 note are followed here too. This always uses Sonnet, whatever the model setting is.\n" +
+      "\n" +
       "[Good to know]\n" +
+      "- Next sentence suggestions send the title, the text around the cursor and the 지침 note to Anthropic. Automatic sends them every time you pause, so it uses more of your plan.\n" +
       "- Your question, the open document, the selected text and any notes Claude reads are sent to Anthropic.\n" +
       "- Claude can only read the folder you picked.\n" +
       "- Notes from that folder are copied to this PC for reading. The copy is deleted the next time start.bat runs.\n" +
@@ -320,6 +328,11 @@ const I18N = {
     "claude.settingsGroup": "Claude on this PC",
     "claude.settingsEnabled": "AI assistant mode (computer only)",
     "claude.settingsToken": "Secret code",
+    "claude.suggest": "Next sentence suggestions",
+    "claude.suggest.off": "Off",
+    "claude.suggest.manual": "Shortcut (Ctrl+Enter)",
+    "claude.suggest.auto": "Automatic (sends text at every pause)",
+    "claude.suggestAtEnd": "To get a suggestion, put the cursor at the end of a paragraph.",
     "claude.checking": "Checking connection...",
     "claude.connected": "Connected. Your message and the open document are sent to Claude.",
     "claude.spelling": "Spelling",
@@ -648,7 +661,15 @@ const I18N = {
       "[모델과 노력]\n" +
       "이 설정에서 고릅니다. 노력이 높을수록 더 오래 생각하고 사용량을 더 씁니다. 다음 질문부터 바뀝니다.\n" +
       "\n" +
+      "[다음 문장 제안]\n" +
+      "이 설정에서 단축키나 자동을 고르면, 문단 끝에 다음 문장이 회색으로 나타납니다.\n" +
+      "- Tab: 글에 넣습니다. Ctrl+Z로 되돌릴 수 있습니다.\n" +
+      "- Esc를 누르거나 계속 쓰기: 제안을 지웁니다.\n" +
+      "- Ctrl+Enter: 바로 제안받습니다. 한 번 더 누르면 다른 문장을 제안합니다.\n" +
+      "'지침' 글에 줄거리와 문체를 적어 두면 제안도 따릅니다. 모델 설정과 상관없이 Sonnet을 씁니다.\n" +
+      "\n" +
       "[알아둘 점]\n" +
+      "- 다음 문장 제안은 제목, 커서 앞뒤의 글, '지침' 글을 Anthropic으로 전송합니다. 자동이면 멈출 때마다 전송하므로 구독 사용량을 더 씁니다.\n" +
       "- 보낸 질문, 열린 글, 선택한 글, Claude가 읽은 노트는 Anthropic으로 전송됩니다.\n" +
       "- Claude는 고른 폴더의 글을 읽기만 합니다.\n" +
       "- 고른 폴더의 글은 읽기용 복사본으로 PC에 저장됩니다. 다음에 start.bat을 켤 때 지워집니다.\n" +
@@ -660,6 +681,11 @@ const I18N = {
     "claude.settingsGroup": "이 PC의 Claude",
     "claude.settingsEnabled": "AI 어시스턴트 모드 (PC 전용)",
     "claude.settingsToken": "비밀 코드",
+    "claude.suggest": "다음 문장 제안",
+    "claude.suggest.off": "끄기",
+    "claude.suggest.manual": "단축키 (Ctrl+Enter)",
+    "claude.suggest.auto": "자동 (멈출 때마다 글 전송)",
+    "claude.suggestAtEnd": "다음 문장을 제안받으려면 문단 끝에 커서를 두세요.",
     "claude.checking": "연결 확인 중...",
     "claude.connected": "연결됨. 보내면 질문과 열린 글이 Claude로 전송됩니다.",
     "claude.spelling": "맞춤법",
