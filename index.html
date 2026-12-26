@@ -1329,8 +1329,12 @@
         caret-color: var(--accent);
       }
 
+      /* Takes no space, so the empty first line (and its caret) sits on the
+         placeholder instead of below it. */
       #doc-body-rich.empty::before {
         content: attr(data-placeholder);
+        float: left;
+        height: 0;
         color: var(--text-muted);
         pointer-events: none;
       }
